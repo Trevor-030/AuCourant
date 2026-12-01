@@ -36,7 +36,8 @@
     "test:report": "node scripts/test-report.js",
     "test:crash": "node scripts/test-crash.js",
     "test:search": "node scripts/test-search.js",
-    "test:merge": "node scripts/test-personal-merge.js"
+    "test:merge": "node scripts/test-personal-merge.js",
+    "test:plugin": "node scripts/test-plugin.js"
   },
   "private": true
 }

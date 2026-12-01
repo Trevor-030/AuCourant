@@ -11,7 +11,8 @@
  *   5. adds Room (SQLite storage) with its Java annotation processor,
  *   6. declares SmsReceiver, which hears about new SMS,
  *   7. adds AndroidX Biometric (fingerprint unlock),
- *   8. declares CrashProvider, which starts the problem recorder before the app.
+ *   8. declares CrashProvider, which starts the problem recorder before the app,
+ *   9. in EAS builds only, removes the internet permission (withNoInternet).
  */
 const fs = require('fs')
 const path = require('path')
@@ -151,4 +152,28 @@ const withBiometric = (config) =>
     return cfg
   })
 
-module.exports = (config) => withCrashProvider(withBiometric(withSmsReceiver(withRoom(with64BitOnly(withFileProvider(withPackageRegistered(withJavaSources(config))))))))
+/**
+ * EAS builds (AUCOURANT_NO_INTERNET=1 in eas.json) leave out the internet permission, so the installed app
+ * cannot send anything anywhere. Development builds keep it: they load JavaScript from the computer.
+ * tools:node="remove" also drops it when a library brings it in during the manifest merge.
+ */
+function withoutInternet(manifest) {
+  const m = manifest.manifest
+  m.$ = { ...m.$, 'xmlns:tools': 'http://schemas.android.com/tools' }
+  const perms = (m['uses-permission'] ?? []).filter((p) => p.$['android:name'] !== 'android.permission.INTERNET')
+  perms.push({ $: { 'android:name': 'android.permission.INTERNET', 'tools:node': 'remove' } })
+  m['uses-permission'] = perms
+  return manifest
+}
+
+const withNoInternet = (config) =>
+  process.env.AUCOURANT_NO_INTERNET === '1'
+    ? withAndroidManifest(config, (cfg) => {
+        cfg.modResults = withoutInternet(cfg.modResults)
+        return cfg
+      })
+    : config
+
+module.exports = (config) =>
+  withNoInternet(withCrashProvider(withBiometric(withSmsReceiver(withRoom(with64BitOnly(withFileProvider(withPackageRegistered(withJavaSources(config)))))))))
+module.exports.withoutInternet = withoutInternet

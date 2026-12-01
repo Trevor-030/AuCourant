@@ -8,11 +8,17 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "AUCOURANT_NO_INTERNET": "1"
       }
     },
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "AUCOURANT_NO_INTERNET": "1"
       }
     }
   }

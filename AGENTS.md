@@ -27,7 +27,8 @@ native/android/java/...      Java sources: CrashLog, CrashModule, CrashProvider,
                              no Android imports
 native/android/test/...      plain-JDK checks (no Android, no JUnit): ParserCheck, SortCheck, LockCheck, CrashCheck; ParseDump and SortDump for the inbox checks
 scripts/                     test-parser.js, test-inbox.js (via java-sorter.js), test-persist.js, test-report.js, test-crash.js and test-search.js (only Node and the JDK)
-plugins/with-aucourant-native.js   copies the Java into android/ and registers it on every prebuild; 64-bit (arm64-v8a) only
+plugins/with-aucourant-native.js   copies the Java into android/ and registers it on every prebuild; 64-bit (arm64-v8a) only;
+                             EAS builds (AUCOURANT_NO_INTERNET=1 in eas.json) have no internet permission
 assets/                      app icon, adaptive icon layers, splash, favicon (built from assets/brand/svg/app)
 assets/brand/                logo kit: SVG masters and PNG exports. Rules in docs/brand-guidelines.md
 ```
@@ -68,6 +69,7 @@ npm run test:crash          # JavaScript errors as report text (src/lib/crash.ts
 npm run test:report         # PDF, CSV and Excel reports (src/lib/report.ts, xlsx.ts)
 npm run test:search         # what the search boxes match (src/lib/search.ts)
 npm run test:merge          # Personal merges, refunds and totals (src/lib/personal-merge.ts)
+npm run test:plugin         # the config plugin's manifest edits (no internet permission in EAS builds)
 npx expo-doctor             # config and dependency checks
 npx expo prebuild --clean   # regenerate android/ after changing app.json or the plugin
 ```

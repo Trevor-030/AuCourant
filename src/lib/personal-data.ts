@@ -11,7 +11,7 @@ import { amount2, addDays, fromMin, toMin } from './format'
 export type TxKind = 'received' | 'cash-in' | 'reversal' | 'sent' | 'merchant' | 'bill' | 'cash-out' | 'airtime'
 export type Direction = 'in' | 'out'
 /** How the category was set. Manual choices are never overwritten by rules. */
-export type CatSource = 'type' | 'person' | 'word' | 'manual'
+export type CatSource = 'type' | 'ref' | 'person' | 'word' | 'manual'
 
 export const KIND_DIRECTION: Record<TxKind, Direction> = {
   received: 'in',
@@ -60,7 +60,8 @@ export type PTx = {
 }
 
 export type Category = { id: string; name: string; builtIn?: boolean; hidden?: boolean }
-export type CategoryRule = { id: string; kind: 'person' | 'word'; value: string; label: string; categoryId: string }
+/** kind 'ref': value is a number typed as the whole reference of money out (1 = Food). */
+export type CategoryRule = { id: string; kind: 'ref' | 'person' | 'word'; value: string; label: string; categoryId: string }
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'food', name: 'Food', builtIn: true },
@@ -75,7 +76,10 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'other', name: 'Other', builtIn: true },
 ]
 
-/** Built-in type rules (architecture-personal.md, the categoriser, rule 3). */
+/** A reference that is a number the user can file by: 1 to 6 digits, leading zeros kept. */
+export const REF_NUMBER = /^[0-9]{1,6}$/
+
+/** Built-in type rules (architecture-personal.md, the categoriser, rule 4). */
 export const TYPE_CATEGORY: Partial<Record<TxKind, string>> = { airtime: 'airtime', bill: 'bills', 'cash-out': 'cash' }
 
 export const personKeyOf = (phone: string | null, name: string) => (phone ? phone.replace(/\D/g, '') : 'm:' + name.trim().toLowerCase())
@@ -111,6 +115,8 @@ function plans(): Plan[] {
   ;[3, 17, 31, 45, 52, 56].forEach((day, i) => out.push({ kind: 'sent', day, amount: [200, 150, 250, 200, 100, 300][i], who: 'kofi', ref: i % 2 ? 'chop money' : '-' }))
   // Ama already has a person rule (Family).
   ;[9, 38].forEach((day) => out.push({ kind: 'sent', day, amount: 120, who: 'ama', ref: 'school fees' }))
+  // Reference 1 typed for lunch: no rule yet, so Home suggests filing the number.
+  ;[20, 44].forEach((day) => out.push({ kind: 'sent', day, amount: 35, who: 'yaw', ref: '1' }))
   // Shop sales: customers paying in most days.
   const buyers: Who[] = ['akosua', 'yaw', 'efua', 'abena', 'akosua', 'yaw', 'akosua']
   for (let day = 1; day <= 57; day += 2) out.push({ kind: 'received', day, amount: [35, 60, 120, 45, 80, 25, 150][day % 7], who: buyers[day % buyers.length], ref: day % 7 === 3 ? null : 'goods' })

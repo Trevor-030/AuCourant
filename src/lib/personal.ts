@@ -4,6 +4,7 @@ import { plural } from './format'
 import { mergeScan } from './persist'
 import { mergeCategories, mergePeople, refundsByPayment, separatePeople, undoCategoryMerge, type PersonMerge } from './personal-merge'
 import { periodInfo, type PeriodId } from './periods'
+import { refSuggestions as suggestRefs, undoRefRule, withRefRule } from './ref-suggest'
 import type { ReportFormat } from './report'
 import { DEFAULT_CATEGORIES, SEED_RULES, seedPersonalTxs, type Category, type CategoryRule, type Direction, type PTx } from './personal-data'
 import type { Snack } from './store'
@@ -52,6 +53,8 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
   const [allCategories, setCategories] = useState<Category[]>(initial.categories)
   const [nicknames, setNicknames] = useState<Record<string, string>>({})
   const [personMerges, setPersonMerges] = useState<PersonMerge[]>([])
+  /** Reference numbers the user said are not a category. Saved as the pRefDismissed setting. */
+  const [refDismissed, setRefDismissed] = useState<string[]>([])
   // Remembered between visits (architecture-personal.md, Settings).
   const [periodId, setPeriodId] = useState<PeriodId>('month')
   const [pFilters, setPFilters] = useState<PFilters>(CLEAR_PFILTERS)
@@ -260,6 +263,36 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     })
   }
 
+  /** Reference numbers worth a category, for the cards on Personal Home. */
+  const refSuggestions = useMemo(() => suggestRefs(pTxs, rules, refDismissed), [pTxs, rules, refDismissed])
+
+  /** Files every money-out payment with this reference number, now and in future scans. */
+  const fileReference = (number: string, categoryId: string, label?: string) => {
+    const prevRules = rules
+    const nextRules = withRefRule(rules, number, categoryId, 'r' + Date.now())
+    // What moves, for the message and for Undo; the update itself runs on the latest payments.
+    const filed = categoriseAll(allPTxs, nextRules)
+    const before = allPTxs.filter((t, i) => filed[i] !== t)
+    setRules(nextRules)
+    setPTxs((ts) => categoriseAll(ts, nextRules))
+    // A category made a moment ago is not in state yet, so its name can be passed in.
+    const to = label ?? categoryName(categoryId)
+    const future = `New payments with reference ${number} go ${before.length ? 'there too' : `to ${to}`}.`
+    notify(before.length ? `Moved ${plural(before.length, 'payment')} to ${to}. ${future}` : future, {
+      label: 'Undo',
+      run: () => {
+        setRules(prevRules)
+        setPTxs((ts) => undoRefRule(ts, before, number, prevRules))
+      },
+    })
+  }
+
+  /** The user says this number is not a category, so it is not suggested again. */
+  const dismissReference = (number: string) => {
+    setRefDismissed((d) => (d.includes(number) ? d : [...d, number]))
+    notify(`Reference ${number} won't be suggested again.`, { label: 'Undo', run: () => setRefDismissed((d) => d.filter((x) => x !== number)) })
+  }
+
   /** Marks money received as giving back another payment, or (null) not a refund. */
   const setRefundOf = (txId: string, refundOf: string | null) => {
     const tx = allPTxs.find((t) => t.id === txId)
@@ -287,6 +320,7 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
       setRules([])
       setNicknames({})
       setPersonMerges([])
+      setRefDismissed([])
       setCategories(categories?.length ? categories : DEFAULT_CATEGORIES.map((c) => ({ ...c })))
       setPeriodId('month')
       setPFilters(CLEAR_PFILTERS)
@@ -304,6 +338,7 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     setCategories(s.categories)
     setNicknames({})
     setPersonMerges([])
+    setRefDismissed([])
     setPeriodId('month')
     setPFilters(CLEAR_PFILTERS)
     setPExportPrefs(DEFAULT_PEXPORT)
@@ -341,6 +376,11 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     separatePerson,
     mergeCategory,
     setRefundOf,
+    refSuggestions,
+    fileReference,
+    dismissReference,
+    refDismissed,
+    setRefDismissed,
     hydratePersonal,
     applyPersonalScan,
     resetPersonal,

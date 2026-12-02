@@ -5,19 +5,25 @@ import { totalsOf } from '../../lib/personal'
 import { money, plural } from '../../lib/format'
 import { BRAND, RADIUS, makeStyles, useTheme } from '../../theme'
 import { AppBar, Button, EmptyState, ErrorBox, IconButton, Row, SectionTitle, Skel, SkeletonRows, Surface, T, Lockup } from '../../ui/kit'
-import { CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
+import { CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, HashIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
 import { Body, BrandGradient } from '../../ui/layout'
 import { useCoachTarget } from '../../ui/overlays'
-import { PeriodSheet } from './shared'
+import { CategorySheet, PeriodSheet } from './shared'
 
 const MAX_BARS = 6
+/** Reference-number suggestions shown before "and N more". */
+const MAX_REFS = 3
 
 /** Personal Home: period, money in and out with fees (no balance), spending by category, needs attention. */
 export function PersonalHome() {
   const s = useStyles()
   const { c } = useTheme()
-  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds } = useApp()
+  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds, refSuggestions, dismissReference } = useApp()
   const [picker, setPicker] = useState(false)
+  const [refPick, setRefPick] = useState<string | null>(null)
+  const [allRefs, setAllRefs] = useState(false)
+  const refsShown = allRefs ? refSuggestions : refSuggestions.slice(0, MAX_REFS)
+  const refsMore = refSuggestions.length - refsShown.length
   const periodTarget = useCoachTarget('service')
   const reviewTarget = useCoachTarget('review')
   const list = pTxsIn(periodId)
@@ -124,6 +130,36 @@ export function PersonalHome() {
               </Surface>
             )}
 
+            {refsShown.length > 0 && (
+              <View accessibilityLabel="Reference numbers to file">
+                <SectionTitle>Reference numbers</SectionTitle>
+                <Surface divided>
+                  {refsShown.map((r) => (
+                    <View key={r.number}>
+                      <Row
+                        leading={<HashIcon size={20} color={c.gold} />}
+                        title={`Reference ${r.number} is on ${plural(r.count, 'payment')} so far.`}
+                        sub="Choose a category and new ones go there too."
+                      />
+                      <View style={s.refActions}>
+                        <Button variant="secondary" onPress={() => setRefPick(r.number)}>
+                          Choose a category
+                        </Button>
+                        <Button variant="text" onPress={() => dismissReference(r.number)}>
+                          Not a category
+                        </Button>
+                      </View>
+                    </View>
+                  ))}
+                </Surface>
+                {refsMore > 0 && (
+                  <Button variant="text" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => setAllRefs(true)}>
+                    {`And ${refsMore} more`}
+                  </Button>
+                )}
+              </View>
+            )}
+
             <View>
               <SectionTitle>Spending by category</SectionTitle>
               <Surface>
@@ -175,6 +211,7 @@ export function PersonalHome() {
         )}
       </Body>
       <PeriodSheet open={picker} onClose={() => setPicker(false)} />
+      <CategorySheet txId={null} refNumber={refPick} onClose={() => setRefPick(null)} />
     </>
   )
 }
@@ -210,6 +247,7 @@ function HomeSkeleton() {
 
 const useStyles = makeStyles((c) => ({
   stack: { gap: 24 },
+  refActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   period: {
     minHeight: 56,
     flexDirection: 'row',

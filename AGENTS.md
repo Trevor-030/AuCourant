@@ -13,7 +13,8 @@ src/lib/                     store (state + actions), sample data, formatting, r
                              inbox.ts: shared types, NO_REFERENCE, codeDoubt (the sorting itself is in Java)
                              persist.ts: save queue to Room, scan merge, manual-fix count (pure, no React Native)
                              personal*.ts, categorise.ts, periods.ts: the Personal use type; personal-merge.ts: merging
-                             people and categories, refunds and totals (pure, no React Native)
+                             people and categories, refunds and totals (pure, no React Native); ref-suggest.ts: reference numbers
+                             worth a category, and number rules (pure)
 src/screens/                 one file per area (onboarding, home, groups, transactions, review, export, settings, lock, codes)
 src/screens/personal/        Personal views: home, transactions, person, categories, export
 src/ui/                      kit (buttons, rows, fields), overlays (sheet, dialog, snackbar, coach marks), icons
@@ -69,6 +70,7 @@ npm run test:crash          # JavaScript errors as report text (src/lib/crash.ts
 npm run test:report         # PDF, CSV and Excel reports (src/lib/report.ts, xlsx.ts)
 npm run test:search         # what the search boxes match (src/lib/search.ts)
 npm run test:merge          # Personal merges, refunds and totals (src/lib/personal-merge.ts)
+npm run test:refs           # Personal reference-number suggestions and number rules (src/lib/ref-suggest.ts)
 npm run test:plugin         # the config plugin's manifest edits (no internet permission in EAS builds)
 npx expo-doctor             # config and dependency checks
 npx expo prebuild --clean   # regenerate android/ after changing app.json or the plugin

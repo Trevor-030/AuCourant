@@ -240,8 +240,8 @@ function useAppState() {
   useSaved('person_merge', personal.personMerges, true)
 
   const settings = useMemo(
-    () => ({ useType, themePref, exportPrefs, pExportPrefs: personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, periodId: personal.periodId }),
-    [useType, themePref, exportPrefs, personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, personal.periodId],
+    () => ({ useType, themePref, exportPrefs, pExportPrefs: personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, periodId: personal.periodId, pRefDismissed: personal.refDismissed }),
+    [useType, themePref, exportPrefs, personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, personal.periodId, personal.refDismissed],
   )
   useEffect(() => {
     if (!canSave) return
@@ -763,6 +763,7 @@ function useAppState() {
     if (st.exportPrefs) setExportPrefs(st.exportPrefs as ExportPrefs)
     if (st.pExportPrefs) personal.setPExportPrefs(st.pExportPrefs as PExportPrefs)
     if (st.periodId) personal.setPeriodId(st.periodId as PeriodId)
+    if (Array.isArray(st.pRefDismissed)) personal.setRefDismissed(st.pRefDismissed.filter((x): x is string => typeof x === 'string'))
     if (st.weekly) setWeekly(st.weekly as Weekly)
     if (Array.isArray(st.firstRunCodes)) setFirstRunCodes(st.firstRunCodes as CodeName[])
     const done = st.onboarded === true

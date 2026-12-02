@@ -205,8 +205,8 @@ export function ManageCategories() {
                   {rules.map((r) => (
                     <Row
                       key={r.id}
-                      title={r.kind === 'person' ? r.label : `Note or shop has “${r.label}”`}
-                      sub={`Goes to ${categoryName(r.categoryId)}`}
+                      title={r.kind === 'word' ? `Note or shop has “${r.label}”` : r.label}
+                      sub={r.kind === 'ref' ? `Money you send with it goes to ${categoryName(r.categoryId)}` : `Goes to ${categoryName(r.categoryId)}`}
                       trailing={<IconButton label={`Remove rule for ${r.label}`} icon={TrashIcon} size={20} onPress={() => deleteRule(r.id)} tipAlign="end" />}
                     />
                   ))}

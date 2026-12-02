@@ -178,7 +178,7 @@ export function PersonalTxDetail({ id }: { id: string }) {
   const who = personName(t.personKey)
   const cat = categoryName(t.categoryId)
   const how =
-    t.catSource === 'person' ? `Set by your rule for ${who}.` : t.catSource === 'word' ? 'Set by a word rule.' : t.catSource === 'type' ? `Set from the payment type.` : t.catSource === 'manual' ? 'You chose this.' : 'Choose one so this payment counts in your totals.'
+    t.catSource === 'ref' ? `Set by your rule for reference ${t.reference?.trim()}.` : t.catSource === 'person' ? `Set by your rule for ${who}.` : t.catSource === 'word' ? 'Set by a word rule.' : t.catSource === 'type' ? `Set from the payment type.` : t.catSource === 'manual' ? 'You chose this.' : 'Choose one so this payment counts in your totals.'
   const refundOfTx = t.refundOf ? allPTxs.find((x) => x.id === t.refundOf) : undefined
   const givenBack = allPTxs.filter((x) => x.refundOf === t.id)
   const refunded = refunds.get(t.id) ?? 0

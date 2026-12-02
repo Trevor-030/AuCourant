@@ -138,25 +138,38 @@ export function PeriodSheet({ open, onClose }: { open: boolean; onClose: () => v
 }
 
 /** Put one payment in a category, or make a new one for it. */
-export function CategorySheet({ txId, onClose }: { txId: string | null; onClose: () => void }) {
-  const { allPTxs, categories, setCategory, addCategory, findCategoryByName } = useApp()
+/**
+ * Choose a category for one payment (txId), or for every money-out payment with a reference number
+ * (refNumber), which also files future ones. Filing a number has no Uncategorised choice.
+ */
+export function CategorySheet({ txId, refNumber = null, onClose }: { txId: string | null; refNumber?: string | null; onClose: () => void }) {
+  const { allPTxs, categories, setCategory, fileReference, addCategory, findCategoryByName } = useApp()
   const live = allPTxs.find((t) => t.id === txId)
   const [kept, setKept] = useState<PTx | undefined>(live)
+  // Kept while the sheet closes, so its title does not change on the way out.
+  const [keptRef, setKeptRef] = useState<string | null>(refNumber)
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     if (live) setKept(live)
   }, [live])
   useEffect(() => {
-    if (!txId) {
+    if (refNumber) setKeptRef(refNumber)
+  }, [refNumber])
+  const open = !!txId || !!refNumber
+  useEffect(() => {
+    if (!open) {
       setName('')
       setError(null)
     }
-  }, [txId])
+  }, [open])
   const tx = live ?? kept
+  const forRef = refNumber ?? (txId ? null : keptRef)
 
   const choose = (id: string | null, label?: string) => {
-    if (tx) setCategory(tx.id, id, label)
+    if (refNumber) {
+      if (id) fileReference(refNumber, id, label)
+    } else if (tx) setCategory(tx.id, id, label)
     onClose()
   }
   const create = () => {
@@ -169,14 +182,19 @@ export function CategorySheet({ txId, onClose }: { txId: string | null; onClose:
   }
 
   return (
-    <Sheet open={!!txId} onClose={onClose} title="Choose category">
+    <Sheet open={open} onClose={onClose} title={forRef ? `File reference ${forRef}` : 'Choose category'}>
+      {forRef && (
+        <T v="sec" tone="fg2" style={{ marginBottom: 12 }}>
+          Payments you sent with reference {forRef} go to the category you choose, now and when new ones arrive.
+        </T>
+      )}
       <Surface>
         <View accessibilityRole="radiogroup" accessibilityLabel="Categories">
           <Divided>
             {categories.map((c) => (
-              <RadioRow key={c.id} checked={tx?.categoryId === c.id} onSelect={() => choose(c.id)} label={c.name} />
+              <RadioRow key={c.id} checked={!forRef && tx?.categoryId === c.id} onSelect={() => choose(c.id)} label={c.name} />
             ))}
-            <RadioRow checked={!!tx && !tx.categoryId} onSelect={() => choose(null)} label="Uncategorised" sub="Leave it for later" />
+            {!forRef && <RadioRow checked={!!tx && !tx.categoryId} onSelect={() => choose(null)} label="Uncategorised" sub="Leave it for later" />}
           </Divided>
         </View>
       </Surface>
@@ -186,7 +204,7 @@ export function CategorySheet({ txId, onClose }: { txId: string | null; onClose:
           value={name}
           onChange={setName}
           error={error}
-          helper="The payment moves into the new category."
+          helper={forRef ? `Payments with reference ${forRef} move into the new category.` : 'The payment moves into the new category.'}
           onFocus={() => setError(null)}
           onSubmitEditing={create}
           returnKeyType="done"

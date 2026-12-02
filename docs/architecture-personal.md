@@ -45,10 +45,11 @@ New for Personal, all on the phone:
 ### The categoriser
 
 Rules are checked in this order and the first match wins:
-1. **Person rule:** a counterparty number the user has put in a category (for example Kofi Boateng is Family).
-2. **Word rule:** a word in the reference or merchant name the user has put in a category.
-3. **Built-in type rule:** airtime and data purchases go to *Airtime and data*, bill payments to *Bills*, cash out to *Cash withdrawals*, fees to *Fees*.
-4. Anything else is **Uncategorised**.
+1. **Number rule** (2026-12-01): money out whose whole reference is a number the user has put in a category (for example reference 1 is Food). The reference must be exactly that number, 1 to 6 digits: a rule for 1 does not match 10, 01 or 2024. Money in is never matched, because the person paying typed that reference. Personal Home suggests a number once it is the reference of 2 or more uncategorised payments out; the user picks a category or says *Not a category* (saved, never suggested again). Code: `src/lib/ref-suggest.ts`. Design: `docs/superpowers/specs/2026-12-01-personal-reference-numbers-design.md`.
+2. **Person rule:** a counterparty number the user has put in a category (for example Kofi Boateng is Family).
+3. **Word rule:** a word in the reference or merchant name the user has put in a category.
+4. **Built-in type rule:** airtime and data purchases go to *Airtime and data*, bill payments to *Bills*, cash out to *Cash withdrawals*, fees to *Fees*.
+5. Anything else is **Uncategorised**.
 
 Default categories (the user can rename, add and hide): Food, Transport, Airtime and data, Bills, Family and friends, Savings, Business, Cash withdrawals, Fees, Other.
 
@@ -78,7 +79,7 @@ Navigation is four tabs: **Home, Transactions, Categories, Export.** Settings is
 - **CategoryRule:** kind (person or word), the number or word, category, created when the user taps *Move them*.
 - **Counterparty:** normalized phone number, last seen name, nickname (optional).
 - **Settings:** the use type (already there) decides which views show. Last selected period is remembered.
-- **Group and references stay for church and organisation.** In Personal a reference is shown as a note on the payment and is searchable. It does not make groups. Both fields live on the same transaction, so switching the use type later loses nothing.
+- **Group and references stay for church and organisation.** In Personal a reference is shown as a note on the payment and is searchable. It does not make groups. Since 2026-12-01 a reference that is only a number, on money out, can file payments through a number rule (see The categoriser). Both fields live on the same transaction, so switching the use type later loses nothing.
 
 **Switching the use type later:** wording and screens change at once. Categories are worked out the first time Personal is opened (a quick local pass over the stored payments). Church groups and codes stay as they were.
 

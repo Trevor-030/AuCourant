@@ -1,12 +1,24 @@
 import { normalize } from './format'
-import { TYPE_CATEGORY, type CatSource, type CategoryRule, type PTx } from './personal-data'
+import { REF_NUMBER, TYPE_CATEGORY, type CatSource, type CategoryRule, type PTx } from './personal-data'
+
+/** The number a payment can be filed by: the whole reference of money out, when it is 1 to 6 digits. */
+export function refOf(t: PTx): string | null {
+  if (t.direction !== 'out' || !t.reference) return null
+  const r = t.reference.trim()
+  return REF_NUMBER.test(r) ? r : null
+}
 
 /**
  * The categoriser (architecture-personal.md). First match wins:
- *   1. person rule, 2. word rule (reference or shop name), 3. built-in type rule, 4. Uncategorised.
+ *   1. number rule (the whole reference of money out), 2. person rule, 3. word rule (reference or
+ *   shop name), 4. built-in type rule, 5. Uncategorised.
  * Explainable and offline. Rules only exist after the user confirms them.
+ * Categoriser.java is the same for new payments; `npm run test:inbox` checks the two agree.
  */
 export function categorise(t: PTx, rules: CategoryRule[]): { categoryId: string | null; source: CatSource | null } {
+  const ref = refOf(t)
+  const byRef = ref === null ? undefined : rules.find((r) => r.kind === 'ref' && r.value === ref)
+  if (byRef) return { categoryId: byRef.categoryId, source: 'ref' }
   const person = rules.find((r) => r.kind === 'person' && r.value === t.personKey)
   if (person) return { categoryId: person.categoryId, source: 'person' }
   const text = normalize(`${t.reference ?? ''} ${t.name}`)

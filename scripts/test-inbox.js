@@ -246,6 +246,37 @@ try {
   check('categoriser: Java and TypeScript agree on the sample', canonical(categoriseAll(pSeed, SEED_RULES)), canonical(tsCategorise.categoriseAll(pSeed, SEED_RULES)))
   check('categoriser: Java and TypeScript agree on scanned payments', canonical(categoriseAll(placed, SEED_RULES)), canonical(tsCategorise.categoriseAll(placed, SEED_RULES)))
   check('categoriser: a payment placed by hand is kept', categoriseAll(placed, SEED_RULES)[0].catSource, 'manual')
+
+  // Number rules: the whole reference of money out, checked before person rules.
+  const R = [{ id: 'x1', kind: 'ref', value: '1', label: 'Reference 1', categoryId: 'food' }, ...SEED_RULES]
+  const sent = pSeed.find((t) => t.kind === 'sent' && t.personKey !== SEED_RULES[0].value)
+  const ama = pSeed.find((t) => t.direction === 'out' && t.personKey === SEED_RULES[0].value)
+  const received = pSeed.find((t) => t.kind === 'received')
+  const reversalTx = pSeed.find((t) => t.kind === 'reversal')
+  const asRef = (t, reference, over = {}) => ({ ...t, id: t.id + ':' + reference + ':' + (over.catSource ?? ''), reference, categoryId: null, catSource: null, ...over })
+  const refCases = [
+    asRef(sent, '1'),
+    asRef(sent, '10'),
+    asRef(sent, '01'),
+    asRef(sent, '1.'),
+    asRef(sent, '2024'),
+    asRef(sent, ' 1 '),
+    asRef(sent, String.fromCharCode(160) + '1' + String.fromCharCode(160)),
+    asRef(received, '1'),
+    asRef(reversalTx, '1'),
+    asRef(ama, '1'),
+    asRef(sent, '1', { categoryId: 'rent', catSource: 'manual' }),
+  ]
+  const javaRef = categoriseAll(refCases, R)
+  const tsRef = tsCategorise.categoriseAll(refCases, R)
+  const src = (list) => list.map((t) => t.catSource)
+  const isRef = [true, false, false, false, false, true, true, false, false, true, false]
+  check('number rule (Java): exact reference only, money out only', src(javaRef).map((s) => s === 'ref'), isRef)
+  check('number rule (TS): exact reference only, money out only', src(tsRef).map((s) => s === 'ref'), isRef)
+  check('number rule: files into its category', tsRef[0].categoryId, 'food')
+  check('number rule: beats a person rule', tsRef[9].categoryId, 'food')
+  check('number rule: a payment placed by hand is kept', tsRef[10].categoryId, 'rent')
+  check('number rule: Java and TypeScript agree', canonical(javaRef), canonical(tsRef))
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }

@@ -22,6 +22,7 @@ public final class Text {
      */
     private static final String WS = "\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF";
     private static final Pattern SPACES = Pattern.compile("[" + WS + "]+");
+    private static final Pattern ENDS = Pattern.compile("^[" + WS + "]+|[" + WS + "]+$");
     private static final Pattern WORD_START = Pattern.compile("(^|[" + WS + "\\-'.])([a-z])");
 
     private Text() {
@@ -31,6 +32,11 @@ public final class Text {
     public static String matchKey(String reference) {
         String v = PUNCT.matcher(reference.toLowerCase(Locale.ROOT)).replaceAll(" ");
         return SPACES.matcher(v).replaceAll(" ").trim();
+    }
+
+    /** JavaScript's String.trim: the same whitespace as \s, which Java's trim does not fully cover. */
+    public static String jsTrim(String s) {
+        return ENDS.matcher(s).replaceAll("");
     }
 
     /** format.ts normalize: trimmed, lower case, single spaces. */

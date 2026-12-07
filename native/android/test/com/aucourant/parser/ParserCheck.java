@@ -205,6 +205,14 @@ public final class ParserCheck {
         ParsedSms p = ParserRegistry.mtn().parse("Dear customer, dial *170# to check your MoMo promotions.");
         eq("unknown goes to unread", TxType.UNREAD, p.type);
         eq("unknown keeps raw", "Dear customer, dial *170# to check your MoMo promotions.", p.raw);
+        // Real MTN advert: it names airtime, bill payments, transfers and an amount, but it is not a receipt.
+        String promo = "Y'ello Valued Customer! You qualify for up to GHS 1,800 with MoMo Boost. Enjoy the convenience of "
+                + "staying connected and completing airtime purchases, bill payments and transfers, even when your wallet "
+                + "balance is low. Simply dial *170# and select 5, 3, then 4 to activate today. You can also enjoy a faster, "
+                + "easier experience on the MoMo App: https://mtnmymomo.onelink.me/XJOt/MBoost";
+        ParsedSms ad = ParserRegistry.mtn().parse(promo);
+        eq("advert is not a payment", TxType.UNREAD, ad.type);
+        eq("advert has no amount", null, ad.amount);
         ParsedSms partial = ParserRegistry.mtn().parse("Payment received from KOFI BOATENG. Transaction ID: 48200000001.");
         eq("known type without amount is partial", ParsedSms.Status.PARTIAL, partial.status);
         ParsedSms empty = ParserRegistry.mtn().parse(null);

@@ -39,11 +39,16 @@ abstract class MtnTemplate implements SmsParser {
     @Override
     public final ParsedSms parse(String body) {
         if (body == null || !recognise.matcher(body).find()) return null;
+        Double balance = money(BALANCE, body);
+        String txId = group(TX_ID, body);
+        // A receipt always carries a transaction ID or a balance. Adverts name airtime, transfers and
+        // amounts too ("You qualify for up to GHS 1,800 ... airtime purchases"), but carry neither.
+        if (balance == null && txId == null) return null;
         ParsedSms.Builder b = new ParsedSms.Builder(type, body);
         b.fee = money(FEE, body);
         b.tax = money(TAX, body);
-        b.balance = money(BALANCE, body);
-        b.txId = group(TX_ID, body);
+        b.balance = balance;
+        b.txId = txId;
         b.rawReference = group(REFERENCE, body);
         fill(b, body);
         return b.build();

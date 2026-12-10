@@ -83,6 +83,14 @@ const all = (txs) => refundsByPayment(txs)
   check('later refund reduces December', B.spentIn(food(), txs, all(txs), '2026-12'), 300)
 }
 {
+  // Brief scenario: 500 + 200 out in December (700), then a 200 refund dated 2027-01-03 of the 200 payment.
+  const a = tx({ categoryId: 'food', amount: 500, fee: 5, date: '2026-12-02' })
+  const b = tx({ categoryId: 'food', amount: 200, fee: 5, date: '2026-12-09' })
+  const back = tx({ direction: 'in', amount: 200, refundOf: b.id, date: '2027-01-03' })
+  check('December before refund', B.spentIn(food(), [a, b], all([a, b]), '2026-12'), 700)
+  check('later refund brings December to 500', B.spentIn(food(), [a, b, back], all([a, b, back]), '2026-12'), 500)
+}
+{
   const paid = tx({ categoryId: 'food', amount: 500, date: '2026-12-02' })
   const txs = [paid, tx({ direction: 'in', amount: 200, refundOf: 'p-missing', date: '2026-12-05' })]
   check('refund of unknown payment ignored', B.spentIn(food(), txs, all(txs), '2026-12'), 500)

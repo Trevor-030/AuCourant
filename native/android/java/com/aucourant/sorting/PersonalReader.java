@@ -92,7 +92,7 @@ public final class PersonalReader {
             t.phone = phone;
             t.personKey = personKey;
             t.reference = reference;
-            String[] s = Text.stamp(r.sms.date);
+            String[] s = Text.stamp(r.sms.when());
             t.date = s[0];
             t.time = s[1];
             t.txId = p.txId == null ? "" : p.txId;

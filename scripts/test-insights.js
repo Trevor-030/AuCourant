@@ -1,8 +1,13 @@
 /**
  * Checks src/lib/budgets.ts and src/lib/weekly.ts (budget and weekly report maths) with plain Node.
  * The TypeScript is run straight from src/ with the project's own typescript package.
+ * Every call these checks make to spentIn, limitIn and weeklyReport is also run through the Java twin
+ * (native/android/java/com/aucourant/insights, via InsightsDump), along with the sample data, and the
+ * results are compared to 2 decimals. Needs the JDK (JAVA_HOME or Android Studio's JBR).
  */
+const { execFileSync } = require('child_process')
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 const ts = require('typescript')
 
@@ -18,6 +23,28 @@ const lib = (f) => path.join(__dirname, '..', 'src', 'lib', f)
 const B = require(lib('budgets.ts'))
 const W = require(lib('weekly.ts'))
 const { refundsByPayment } = require(lib('personal-merge.ts'))
+const { money } = require(lib('format.ts'))
+const { categoriseAll } = require(lib('categorise.ts'))
+const { seedPersonalTxs, SEED_RULES, DEFAULT_CATEGORIES } = require(lib('personal-data.ts'))
+
+// Record every direct call to the maths so the Java twin can be run over the same inputs afterwards.
+const calls = []
+for (const fn of ['spentIn', 'limitIn']) {
+  const real = B[fn]
+  B[fn] = (budget, txs, refunds, month) => {
+    const result = real(budget, txs, refunds, month)
+    calls.push({ fn, txs, budget, month, result })
+    return result
+  }
+}
+{
+  const real = W.weeklyReport
+  W.weeklyReport = (txs, budgets, monday) => {
+    const result = real(txs, budgets, monday)
+    calls.push({ fn: 'report', txs, budgets, monday, result })
+    return result
+  }
+}
 
 let passed = 0
 const failures = []
@@ -204,6 +231,64 @@ for (const [text, want] of [['0', null], ['', null], ['abc', null], ['-5', null]
   check('reportWeeks on Monday', W.reportWeeks(txs, '2026-12-07'), ['2026-11-30', '2026-11-23', '2026-11-16'])
   check('reportWeeks none', W.reportWeeks([], '2026-12-10'), [])
   check('reportWeeks first week is this week', W.reportWeeks([txs[1]], '2026-12-10'), [])
+}
+
+// ---- Agreement with the Java twin ---------------------------------------------------------
+{
+  // The sample data (categorised as the app does) with an overall budget and two category budgets, every month and every week.
+  const seed = categoriseAll(seedPersonalTxs(), SEED_RULES)
+  const first = seed.reduce((m, t) => (t.date < m ? t.date : m), seed[0].date)
+  const last = seed.reduce((m, t) => (t.date > m ? t.date : m), seed[0].date)
+  const months = []
+  for (let m = B.monthOf(first); m <= B.monthOf(last); m = B.monthOf(require(lib('format.ts')).addDays(B.monthRange(m).to, 1))) months.push(m)
+  const ids = DEFAULT_CATEGORIES.map((c) => c.id)
+  const seedBudgets = [
+    { id: 's0', categoryId: null, amount: 3000, carryOver: true, carryFrom: months[0] },
+    { id: 's1', categoryId: ids[0], amount: 800.5, carryOver: false, carryFrom: null },
+    { id: 's2', categoryId: ids[1], amount: 150, carryOver: true, carryFrom: months[0] },
+  ]
+  const refunds = refundsByPayment(seed)
+  for (const b of seedBudgets)
+    for (const m of months) {
+      B.spentIn(b, seed, refunds, m)
+      B.limitIn(b, seed, refunds, m)
+    }
+  for (const monday of [...W.reportWeeks(seed, require(lib('format.ts')).addDays(last, 7)), W.weekStart(last)]) W.weeklyReport(seed, seedBudgets, monday)
+  check('sample data has payments and months', [seed.length > 50, months.length >= 2], [true, true])
+}
+for (const v of [0, 5, -5, 640, 1234.5, 1234567.891, 0.005, 1.005, 0.125, -0.001, 999.995, 100000, 20.1])
+  calls.push({ fn: 'money', value: v, result: money(v) })
+
+const javaHome = [process.env.JAVA_HOME, 'C:\\Program Files\\Android\\Android Studio\\jbr'].filter(Boolean).find((h) => fs.existsSync(path.join(h, 'bin')))
+const bin = (tool) => (javaHome ? path.join(javaHome, 'bin', tool) : tool)
+const javaFiles = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? javaFiles(path.join(dir, e.name)) : e.name.endsWith('.java') ? [path.join(dir, e.name)] : []))
+const root = path.join(__dirname, '..')
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aucourant-insights-'))
+let javaOut = null
+try {
+  const java = path.join(root, 'native/android/java/com/aucourant')
+  execFileSync(bin('javac'), ['-d', dir, ...javaFiles(path.join(java, 'sorting')), ...javaFiles(path.join(java, 'parser')), ...javaFiles(path.join(java, 'insights')), path.join(root, 'native/android/test/com/aucourant/insights/InsightsDump.java')], { stdio: 'inherit' })
+  const file = path.join(dir, 'in.json')
+  fs.writeFileSync(file, JSON.stringify({ calls: calls.map(({ result, ...c }) => c) }), 'utf8')
+  javaOut = JSON.parse(execFileSync(bin('java'), ['-cp', dir, 'com.aucourant.insights.InsightsDump', file], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }))
+} catch (e) {
+  failures.push('Java insights did not run: ' + (e.message || e))
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true })
+}
+
+/** Numbers to 2 decimals, a report reduced to what InsightsDump prints (budget and largest payment by id). */
+const round = (v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : Array.isArray(v) ? v.map(round) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, round(x)])) : v)
+const shape = (r) => ({ ...JSON.parse(JSON.stringify(r)), largest: r.largest ? r.largest.id : null, budgets: r.budgets.map((x) => ({ budget: x.budget.id, state: x.state })) })
+if (javaOut) {
+  const counts = { spentIn: 0, limitIn: 0, report: 0, money: 0 }
+  calls.forEach((c, i) => {
+    counts[c.fn]++
+    const ts = c.fn === 'report' ? shape(c.result) : c.result
+    check(`Java agrees: ${c.fn} #${counts[c.fn]}`, round(javaOut[i]), round(ts))
+  })
+  console.log(`java agreement: ${calls.length} calls (${Object.entries(counts).map(([k, v]) => v + ' ' + k).join(', ')})`)
 }
 
 console.log(`${passed} passed, ${failures.length} failed`)

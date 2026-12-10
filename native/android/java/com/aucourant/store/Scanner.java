@@ -175,10 +175,18 @@ public final class Scanner {
         long newest = first ? 0 : (long) number(setting(dao, "newestSms"));
         for (Row r : fresh) seenRows.add(new RecordEntity(Kinds.SEEN, r.sms.id, 0, "true"));
         for (Row r : rows) newest = Math.max(newest, r.sms.date);
+        // How far the phone's clock is from the network's: phone time minus network time of the newest message that has one.
+        Row stamped = null;
+        for (Row r : rows) if (r.sms.sent > 0 && (stamped == null || r.sms.date > stamped.sms.date)) stamped = r;
         dao.upsert(seenRows);
         List<RecordEntity> settings = new ArrayList<>();
         settings.add(new RecordEntity(Kinds.SETTINGS, "dataSource", 0, Json.write("messages")));
         settings.add(new RecordEntity(Kinds.SETTINGS, "newestSms", 0, Json.write((double) newest)));
+        if (stamped != null) {
+            double gap = (double) (stamped.sms.date - stamped.sms.sent);
+            out.put("clockGapMs", gap);
+            settings.add(new RecordEntity(Kinds.SETTINGS, "clockGapMs", 0, Json.write(gap)));
+        }
         dao.upsert(settings);
         out.put("newestSms", (double) newest);
         return out;

@@ -5,6 +5,7 @@ import { totalsOf } from '../../lib/personal'
 import { money, plural } from '../../lib/format'
 import { BRAND, RADIUS, makeStyles, useTheme } from '../../theme'
 import { AppBar, Button, EmptyState, ErrorBox, IconButton, Row, SectionTitle, Skel, SkeletonRows, Surface, T, Lockup } from '../../ui/kit'
+import { NotifyNative } from '../../native/notify'
 import { CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, HashIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
 import { Body, BrandGradient } from '../../ui/layout'
 import { useCoachTarget } from '../../ui/overlays'
@@ -76,7 +77,12 @@ export function PersonalHome() {
             </Pressable>
             </View>
 
-            {clockWrong && <ErrorBox>Your phone's date looks wrong. Budgets and reports use it.</ErrorBox>}
+            {clockWrong && (
+              <>
+                <ErrorBox>Your phone's date looks wrong. Budgets and reports use it.</ErrorBox>
+                {NotifyNative.available() && <Button variant="secondary" onPress={() => NotifyNative.openDateSettings()}>Open date settings</Button>}
+              </>
+            )}
 
             {demo === 'error' && <ErrorBox>We couldn't read new messages. Your saved payments are all here.</ErrorBox>}
 

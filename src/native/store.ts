@@ -42,8 +42,8 @@ export type Snapshot = {
 export type ScanOpts = { useType: string; firstRunCodes: CodeName[]; defaultCategories: unknown[] }
 /** The rows a scan added or changed, by list. `categories` only on the first scan. */
 export type ScanChanged = Partial<Record<'txs' | 'groups' | 'merges' | 'suggestions' | 'unread' | 'codes' | 'pTxs' | 'categories', unknown[]>>
-/** `newestSms`: phone time of the newest message read so far; the next check starts a little before it. */
-export type NativeScanResult = { messages: number; newPayments: number; first: boolean; newestSms: number; changed: ScanChanged }
+/** `newestSms`: phone time of the newest message read so far; the next check starts a little before it. `clockGapMs`: phone time minus network time, when a message had the network's time. */
+export type NativeScanResult = { messages: number; newPayments: number; first: boolean; newestSms: number; clockGapMs?: number; changed: ScanChanged }
 export type LockCheck = { ok: boolean; waitSeconds: number }
 
 export const StoreNative = {

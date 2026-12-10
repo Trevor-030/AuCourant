@@ -141,10 +141,12 @@ public class StoreModule extends ReactContextBaseJavaModule {
         work(promise, "E_SAVE", "Couldn't save. Try again.", () -> {
             List<Object> changes = asList(Json.parse(changesJson));
             AuCourantDatabase db = AuCourantDatabase.get(getReactApplicationContext());
+            boolean[] insights = {false};
             db.runInTransaction(() -> {
                 for (Object o : changes) {
                     Map<String, Object> c = Model.asMap(o);
                     String table = Model.str(c, "table");
+                    if (Kinds.PTXS.equals(table) || Kinds.BUDGET.equals(table) || Kinds.CATEGORIES.equals(table)) insights[0] = true;
                     if (!Kinds.WRITABLE.contains(table)) throw new IllegalArgumentException("Unknown list " + table);
                     List<RecordEntity> rows = new ArrayList<>();
                     for (Object u : Model.list(c, "upsert")) {
@@ -157,6 +159,7 @@ public class StoreModule extends ReactContextBaseJavaModule {
                     if (!remove.isEmpty()) db.dao().delete(table, remove);
                 }
             });
+            if (insights[0]) InsightsRunner.afterSave(getReactApplicationContext(), false);
             return null;
         });
     }
@@ -207,7 +210,10 @@ public class StoreModule extends ReactContextBaseJavaModule {
                 if (rows.size() % PROGRESS_EVERY == 0) progress(rows.size(), inbox.size());
             }
             progress(rows.size(), inbox.size());
-            return Json.write(Scanner.scan(AuCourantDatabase.get(getReactApplicationContext()), rows, opts));
+            Map<String, Object> result = Scanner.scan(AuCourantDatabase.get(getReactApplicationContext()), rows, opts);
+            Object useType = opts.get("useType");
+            InsightsRunner.afterSave(getReactApplicationContext(), Boolean.TRUE.equals(result.get("first")), useType instanceof String ? (String) useType : null);
+            return Json.write(result);
         });
     }
 
@@ -242,7 +248,9 @@ public class StoreModule extends ReactContextBaseJavaModule {
             for (Model.Sms sms : SmsModule.readInbox(context, Math.max(0, resume.newestSms - OVERLAP_MS))) {
                 rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.forSender(sms.address).parse(sms.body))));
             }
-            Scanner.scan(db, rows, resume.opts);
+            Map<String, Object> result = Scanner.scan(db, rows, resume.opts);
+            Object useType = resume.opts.get("useType");
+            InsightsRunner.afterSave(context, Boolean.TRUE.equals(result.get("first")), useType instanceof String ? (String) useType : null);
             return null;
         });
     }

@@ -13,12 +13,14 @@ import { CategorySheet, PeriodSheet } from './shared'
 const MAX_BARS = 6
 /** Reference-number suggestions shown before "and N more". */
 const MAX_REFS = 3
+/** A phone clock more than a day from the network's time makes budgets and reports unreliable. */
+const CLOCK_GAP_MS = 86_400_000
 
 /** Personal Home: period, money in and out with fees (no balance), spending by category, needs attention. */
 export function PersonalHome() {
   const s = useStyles()
   const { c } = useTheme()
-  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds, refSuggestions, dismissReference } = useApp()
+  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds, refSuggestions, dismissReference, dataSource, clockGapMs } = useApp()
   const [picker, setPicker] = useState(false)
   const [refPick, setRefPick] = useState<string | null>(null)
   const [allRefs, setAllRefs] = useState(false)
@@ -30,6 +32,7 @@ export function PersonalHome() {
   const tot = totalsOf(list, refunds)
   const uncategorised = list.filter((t) => !t.categoryId).length
   const attention = uncategorised + unread.length
+  const clockWrong = dataSource === 'messages' && clockGapMs !== null && Math.abs(clockGapMs) > CLOCK_GAP_MS
 
   // Spending by category: money out only, biggest first.
   const byCat = new Map<string | null, number>()
@@ -72,6 +75,8 @@ export function PersonalHome() {
               <CaretDownIcon size={20} color={c.fg2} />
             </Pressable>
             </View>
+
+            {clockWrong && <ErrorBox>Your phone's date looks wrong. Budgets and reports use it.</ErrorBox>}
 
             {demo === 'error' && <ErrorBox>We couldn't read new messages. Your saved payments are all here.</ErrorBox>}
 

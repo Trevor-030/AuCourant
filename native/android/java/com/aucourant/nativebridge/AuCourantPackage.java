@@ -24,6 +24,7 @@ public class AuCourantPackage implements ReactPackage {
                 new ExportModule(context),
                 new FingerprintModule(context),
                 new LockModule(context),
+                new NotifyModule(context),
                 new SmsModule(context),
                 new StoreModule(context)
         );

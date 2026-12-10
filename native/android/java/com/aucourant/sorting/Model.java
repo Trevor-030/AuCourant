@@ -448,6 +448,23 @@ public final class Model {
         }
     }
 
+    /** A Personal category (src/lib/personal-data.ts). */
+    public static final class Category {
+        public String id;
+        public String name;
+        public boolean builtIn;
+        public boolean hidden;
+
+        public static Category fromJson(Map<String, Object> m) {
+            Category c = new Category();
+            c.id = str(m, "id");
+            c.name = str(m, "name");
+            c.builtIn = Boolean.TRUE.equals(bool(m, "builtIn"));
+            c.hidden = Boolean.TRUE.equals(bool(m, "hidden"));
+            return c;
+        }
+    }
+
     public static final class CategoryRule {
         public String id;
         public String kind;

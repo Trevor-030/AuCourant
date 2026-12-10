@@ -178,6 +178,8 @@ function useAppState() {
   const [firstRunCodes, setFirstRunCodes] = useState<CodeName[]>([])
   /** Phone time of the newest message read so far (saved by the Java scan). Checks start a little before it. */
   const newestSms = useRef(0)
+  /** Phone time minus the network's time, in ms, as the Java scan last saw it; null when unknown. */
+  const [clockGapMs, setClockGapMs] = useState<number | null>(null)
 
   // Saved data (Room). `ready` once what was saved is on screen; nothing is saved before that.
   const [ready, setReady] = useState(() => !StoreNative.available())
@@ -677,6 +679,7 @@ function useAppState() {
       touched = stop()
     }
     newestSms.current = res.newestSms
+    if (typeof res.clockGapMs === 'number') setClockGapMs(res.clockGapMs)
     CrashNative.step(`scan read ${res.messages} messages, ${res.newPayments} new payments${res.first ? ', first scan' : ''}`)
     applyScan(res, touched)
     return { messages: res.messages, newPayments: res.newPayments }
@@ -796,6 +799,7 @@ function useAppState() {
       queue.markSaved('unread', unread, { replace: true })
       if (typeof st.serviceId === 'string') setServiceId(st.serviceId)
       newestSms.current = typeof st.newestSms === 'number' ? st.newestSms : 0
+      setClockGapMs(typeof st.clockGapMs === 'number' ? st.clockGapMs : null)
       setDataSource('messages')
     }
     if (snap.lock) setLock(snap.lock)
@@ -837,6 +841,7 @@ function useAppState() {
     setFirstRunCodes([])
     setChanges([])
     newestSms.current = 0
+    setClockGapMs(null)
     setServiceId(DEFAULT_SERVICE)
     setTxFilters({ thisService: true, groupId: null, query: '' })
     setSessionDraft(null)
@@ -911,6 +916,7 @@ function useAppState() {
     eraseAll,
     today,
     dataSource,
+    clockGapMs,
     ready,
     sampleMode,
     canScan,

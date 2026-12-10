@@ -255,3 +255,15 @@ export const SEED_RULES: CategoryRule[] = [
   { id: 'r-fuel', kind: 'word', value: 'fuel', label: 'fuel', categoryId: 'transport' },
   { id: 'r-goods', kind: 'word', value: 'goods', label: 'goods', categoryId: 'business' },
 ]
+
+/** A monthly spending limit for one category, or for all spending when `categoryId` is null. */
+export type Budget = {
+  id: string
+  categoryId: string | null
+  /** Whole or fractional cedis, always more than 0. */
+  amount: number
+  /** Unused money rolls into the next month, compounding from `carryFrom`. */
+  carryOver: boolean
+  /** `YYYY-MM` of the month carry-over was turned on; null while it is off. */
+  carryFrom: string | null
+}

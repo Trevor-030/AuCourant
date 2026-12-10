@@ -28,9 +28,14 @@ public final class Kinds {
     /** Personal person merges: id = record id, json = { id, fromKey, toKey, txIds, nicknameBefore, fromNickname, date }. */
     public static final String PERSON_MERGES = "person_merge";
 
+    /** Personal budgets: id = budget id, json = { id, categoryId, amount, carryOver, carryFrom }. */
+    public static final String BUDGET = "budget";
+    /** Notifications already posted: id = sent-log key, json = true. Written by Java only. */
+    public static final String NOTICES = "notice_sent";
+
     /** Lists the screens may write through StoreModule.save. */
     public static final Set<String> WRITABLE = new HashSet<>(Arrays.asList(
-            TXS, GROUPS, MERGES, SUGGESTIONS, UNREAD, CODES, SPECIALS, PTXS, CATEGORIES, RULES, NICKNAMES, CHANGES, PERSON_MERGES));
+            TXS, GROUPS, MERGES, SUGGESTIONS, UNREAD, CODES, SPECIALS, PTXS, CATEGORIES, RULES, NICKNAMES, CHANGES, PERSON_MERGES, BUDGET));
 
     private Kinds() {
     }

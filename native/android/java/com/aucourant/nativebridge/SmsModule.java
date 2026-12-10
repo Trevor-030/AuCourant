@@ -57,7 +57,7 @@ public class SmsModule extends ReactContextBaseJavaModule {
 
     /**
      * @param sinceMillis only messages at or after this time; 0 for the whole inbox
-     * @return MoMo messages as an array of { id, address, body, date } (date in epoch millis), newest first
+     * @return MoMo messages as an array of { id, address, body, date, sent } (epoch millis; sent is the network's time, 0 when unknown), newest first
      */
     @ReactMethod
     public void readInbox(double sinceMillis, Promise promise) {
@@ -74,6 +74,7 @@ public class SmsModule extends ReactContextBaseJavaModule {
                     m.putString("address", sms.address);
                     m.putString("body", sms.body);
                     m.putDouble("date", sms.date);
+                    m.putDouble("sent", sms.sent);
                     out.pushMap(m);
                 }
                 promise.resolve(out);
@@ -90,7 +91,7 @@ public class SmsModule extends ReactContextBaseJavaModule {
      */
     static List<Model.Sms> readInbox(Context context, long sinceMillis) {
         Uri inbox = Telephony.Sms.Inbox.CONTENT_URI;
-        String[] cols = {Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE};
+        String[] cols = {Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.DATE_SENT};
         String where = Telephony.Sms.DATE + " >= ?";
         String[] args = {String.valueOf(sinceMillis)};
         List<Model.Sms> out = new ArrayList<>();
@@ -104,6 +105,7 @@ public class SmsModule extends ReactContextBaseJavaModule {
                     sms.address = address;
                     sms.body = c.getString(2);
                     sms.date = c.getLong(3);
+                    sms.sent = c.getLong(4);
                     out.add(sms);
                 }
             }

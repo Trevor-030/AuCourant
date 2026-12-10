@@ -29,6 +29,13 @@ public final class Model {
         public String address;
         public String body;
         public long date;
+        /** When the network says the message was sent (epoch millis); 0 when the phone does not know. */
+        public long sent;
+
+        /** The time a payment is dated by: the network's time when known, else the phone's clock. */
+        public long when() {
+            return sent > 0 ? sent : date;
+        }
 
         public static Sms fromJson(Map<String, Object> m) {
             Sms s = new Sms();
@@ -37,6 +44,8 @@ public final class Model {
             s.body = str(m, "body");
             Double d = dbl(m, "date");
             s.date = d == null ? 0 : d.longValue();
+            Double sent = dbl(m, "sent");
+            s.sent = sent == null ? 0 : sent.longValue();
             return s;
         }
     }

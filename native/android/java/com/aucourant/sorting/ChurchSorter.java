@@ -79,7 +79,7 @@ public final class ChurchSorter {
             Unread u = new Unread();
             u.id = "u:" + r.sms.id;
             u.raw = r.sms.body;
-            String[] s = Text.stamp(r.sms.date);
+            String[] s = Text.stamp(r.sms.when());
             u.date = s[0];
             u.time = s[1];
             out.add(u);
@@ -224,7 +224,7 @@ public final class ChurchSorter {
                 t.fee = p.fee == null ? 0 : p.fee;
                 t.groupId = groupFor(p, id);
                 t.reference = "NONE".equals(p.referenceKind) ? null : p.reference;
-                String[] s = Text.stamp(r.sms.date);
+                String[] s = Text.stamp(r.sms.when());
                 t.date = s[0];
                 t.time = s[1];
                 t.txId = p.txId == null ? "" : p.txId;

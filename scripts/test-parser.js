@@ -1,5 +1,5 @@
 /**
- * Compiles and runs the plain-Java parser, sorting, lock and crash checks with only the JDK (no Gradle, no Android).
+ * Compiles and runs the plain-Java parser, sorting, lock, crash and insights checks with only the JDK (no Gradle, no Android).
  * Uses JAVA_HOME, then Android Studio's bundled JBR on Windows, then java on PATH.
  */
 const { execFileSync } = require('child_process')
@@ -20,6 +20,7 @@ const sources = [
   ...list(path.join(root, 'native/android/java/com/aucourant/sorting')),
   ...list(path.join(root, 'native/android/java/com/aucourant/lock')),
   ...list(path.join(root, 'native/android/java/com/aucourant/crash')),
+  ...list(path.join(root, 'native/android/java/com/aucourant/insights')),
   ...list(path.join(root, 'native/android/test')),
 ]
 // Android's regex engine rejects some flags the desktop JDK accepts, so the JDK checks below cannot catch them.
@@ -41,7 +42,7 @@ if (unsupported.length) {
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'aucourant-parser-'))
 try {
   execFileSync(bin('javac'), ['-d', out, '-Xlint:all', ...sources], { stdio: 'inherit' })
-  for (const suite of ['parser.ParserCheck', 'sorting.SortCheck', 'lock.LockCheck', 'crash.CrashCheck']) {
+  for (const suite of ['parser.ParserCheck', 'sorting.SortCheck', 'lock.LockCheck', 'crash.CrashCheck', 'insights.InsightsCheck']) {
     try {
       execFileSync(bin('java'), ['-cp', out, 'com.aucourant.' + suite], { stdio: 'inherit' })
     } catch {

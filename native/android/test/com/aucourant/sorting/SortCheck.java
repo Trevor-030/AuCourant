@@ -21,6 +21,7 @@ public final class SortCheck {
         json();
         model();
         merges();
+        paymentDate();
         speed();
         sameAsPlainDistance();
         System.out.println(passed + " passed, " + failed + " failed");
@@ -175,6 +176,27 @@ public final class SortCheck {
         eq("payment has no refundOf", null, paid.refundOf);
         Model.PTx alone = PersonalReader.toPersonalTxs(Arrays.asList(back), new java.util.ArrayList<>()).get(0);
         eq("reversal of an unknown payment has no refundOf", null, alone.refundOf);
+    }
+
+    /** The payment date comes from the network's time (sent) when the phone knows it, else from the phone's clock (date). */
+    private static void paymentDate() {
+        long received = new java.util.GregorianCalendar(2026, 11, 31, 23, 58).getTimeInMillis();
+        long sentAt = new java.util.GregorianCalendar(2027, 0, 1, 0, 1).getTimeInMillis();
+        Model.Sms withSent = Model.Sms.fromJson(map("{\"id\":\"1\",\"body\":\"b\",\"date\":" + received + ",\"sent\":" + sentAt + "}"));
+        eq("sent is read from JSON", sentAt, withSent.sent);
+        eq("when is sent", sentAt, withSent.when());
+        eq("date stays the phone's", received, withSent.date);
+        Model.Sms noSent = Model.Sms.fromJson(map("{\"id\":\"2\",\"body\":\"b\",\"date\":" + received + ",\"sent\":0}"));
+        eq("no sent: when is date", received, noSent.when());
+        Model.Sms missing = Model.Sms.fromJson(map("{\"id\":\"3\",\"body\":\"b\",\"date\":" + received + "}"));
+        eq("missing sent: when is date", received, missing.when());
+
+        Model.Row a = row("1", "SENT", 10.0, "48200000010", "AMA OWUSU", "0205550118", received);
+        a.sms.sent = sentAt;
+        eq("payment dated by sent", "2027-01-01", PersonalReader.toPersonalTxs(Arrays.asList(a), new java.util.ArrayList<>()).get(0).date);
+        Model.Row b = row("2", "SENT", 10.0, "48200000011", "AMA OWUSU", "0205550118", received);
+        b.sms.sent = 0;
+        eq("payment without sent dated by date", "2026-12-31", PersonalReader.toPersonalTxs(Arrays.asList(b), new java.util.ArrayList<>()).get(0).date);
     }
 
     private static Model.Row row(String id, String type, double amount, String txId, String name, String number, long date) {

@@ -51,7 +51,10 @@ export function Settings() {
             <Surface divided>
               <Row title="Used for" sub={useTypeLabel(useType)} trailing={<Caret />} onPress={() => setUsedFor(true)} />
               {personal ? (
-                <Row title="Categories and rules" sub={plural(rules.length, 'rule')} trailing={<Caret />} onPress={() => push({ name: 'manage-categories' })} />
+                <>
+                  <Row title="Categories and rules" sub={plural(rules.length, 'rule')} trailing={<Caret />} onPress={() => push({ name: 'manage-categories' })} />
+                  <Row title="Notifications" sub="Weekly report and budget alerts" trailing={<Caret />} onPress={() => push({ name: 'notifications' })} />
+                </>
               ) : (
               <Row
                 title={org ? 'Weekly meeting' : 'Weekly service'}

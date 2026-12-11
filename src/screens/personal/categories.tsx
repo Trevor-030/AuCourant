@@ -21,6 +21,8 @@ export function Categories() {
   /** The budget sheet: a category id, 'all' for the overall budget, or closed. */
   const [budgetFor, setBudgetFor] = useState<string | 'all' | null>(null)
   const overall = budgets.find((b) => b.categoryId === null)
+  // Budgets are monthly. When the chosen period is not this month, say which month their bars show.
+  const monthNote = periodId !== 'month'
   const stateOf = (b: (typeof budgets)[number]) => budgetState(b, pTxs, refunds, today)
   const list = pTxsIn(periodId)
   const uncategorised = list.filter((t) => !t.categoryId)
@@ -60,7 +62,8 @@ export function Categories() {
               />
               {overall && (
                 <View style={s.barBox}>
-                  <BudgetBar state={stateOf(overall)} />
+                  {monthNote && <ThisMonth />}
+                  <BudgetBar state={stateOf(overall)} thisMonth={monthNote} />
                 </View>
               )}
             </Surface>
@@ -94,7 +97,8 @@ export function Categories() {
                       />
                       {budget && (
                         <View style={s.barBox}>
-                          <BudgetBar state={stateOf(budget)} />
+                          {monthNote && <ThisMonth />}
+                          <BudgetBar state={stateOf(budget)} thisMonth={monthNote} />
                         </View>
                       )}
                     </View>
@@ -108,6 +112,15 @@ export function Categories() {
       <PeriodSheet open={picker} onClose={() => setPicker(false)} />
       <BudgetSheet open={budgetFor !== null} categoryId={budgetFor === 'all' ? null : budgetFor} onClose={() => setBudgetFor(null)} />
     </>
+  )
+}
+
+/** Over a budget bar, when the period chosen above is not this month. */
+function ThisMonth() {
+  return (
+    <T v="meta" tone="fg2" style={{ marginBottom: 4 }}>
+      This month
+    </T>
   )
 }
 
@@ -155,7 +168,8 @@ export function CategoryDetail({ id }: { id: string }) {
           />
           {budget && (
             <View style={s.barBox}>
-              <BudgetBar state={budgetState(budget, pTxs, refunds, today)} />
+              {periodId !== 'month' && <ThisMonth />}
+              <BudgetBar state={budgetState(budget, pTxs, refunds, today)} thisMonth={periodId !== 'month'} />
             </View>
           )}
         </Surface>

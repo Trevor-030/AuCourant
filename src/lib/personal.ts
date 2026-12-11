@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { mergeBudgets, upsertBudget } from './budgets'
 import { categoriseAll } from './categorise'
 import { plural } from './format'
 import { mergeScan } from './persist'
@@ -6,7 +7,7 @@ import { mergeCategories, mergePeople, refundsByPayment, separatePeople, undoCat
 import { periodInfo, type PeriodId } from './periods'
 import { refSuggestions as suggestRefs, undoRefRule, withRefRule } from './ref-suggest'
 import type { ReportFormat } from './report'
-import { DEFAULT_CATEGORIES, SEED_RULES, seedPersonalTxs, type Category, type CategoryRule, type Direction, type PTx } from './personal-data'
+import { DEFAULT_CATEGORIES, SEED_RULES, seedPersonalTxs, type Budget, type Category, type CategoryRule, type Direction, type PTx } from './personal-data'
 import type { Snack } from './store'
 
 /**
@@ -51,6 +52,7 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
   const latestRules = useRef(rules)
   latestRules.current = rules
   const [allCategories, setCategories] = useState<Category[]>(initial.categories)
+  const [budgets, setBudgets] = useState<Budget[]>([])
   const [nicknames, setNicknames] = useState<Record<string, string>>({})
   const [personMerges, setPersonMerges] = useState<PersonMerge[]>([])
   /** Reference numbers the user said are not a category. Saved as the pRefDismissed setting. */
@@ -249,18 +251,39 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     const movedIds = allPTxs.filter((t) => t.categoryId === fromId).map((t) => t.id)
     const prevRules = rules
     const prevCategories = allCategories
+    const prevBudgets = budgets
     const fromName = categoryName(fromId)
     setPTxs(s.txs)
     setRules(s.rules)
     setCategories(s.categories)
+    setBudgets((bs) => mergeBudgets(bs, fromId, toId))
     notify(`Merged ${fromName} into ${categoryName(toId)}.`, {
       label: 'Undo',
       run: () => {
         setCategories(prevCategories)
         setRules(prevRules)
+        setBudgets(prevBudgets)
         setPTxs((ts) => undoCategoryMerge(ts, movedIds, fromId, toId))
       },
     })
+  }
+
+  // ---- Budgets (docs/superpowers/specs/2026-12-10-personal-budgets-design.md) ----------------
+
+  /** One monthly budget per category (null = all spending). Setting it again changes the amount. */
+  const setBudget = (categoryId: string | null, amount: number, carryOver: boolean) => {
+    const prev = budgets
+    const name = categoryId ? categoryName(categoryId) : 'All spending'
+    setBudgets(upsertBudget(prev, categoryId, amount, carryOver, today, 'bg' + Date.now()))
+    notify(`Budget saved for ${name}.`, { label: 'Undo', run: () => setBudgets(prev) })
+  }
+
+  const removeBudget = (id: string) => {
+    const prev = budgets
+    const b = prev.find((x) => x.id === id)
+    if (!b) return
+    setBudgets((bs) => bs.filter((x) => x.id !== id))
+    notify(`Budget removed for ${b.categoryId ? categoryName(b.categoryId) : 'All spending'}.`, { label: 'Undo', run: () => setBudgets(prev) })
   }
 
   /** Reference numbers worth a category, for the cards on Personal Home. */
@@ -301,12 +324,13 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     notify(refundOf ? 'Marked as a refund.' : 'No longer counted as a refund.', { label: 'Undo', run: () => restore([tx]) })
   }
 
-  const hydratePersonal = (saved: { pTxs: PTx[]; categories: Category[]; rules: CategoryRule[]; nicknames: Record<string, string>; personMerges: PersonMerge[] }) => {
+  const hydratePersonal = (saved: { pTxs: PTx[]; categories: Category[]; rules: CategoryRule[]; nicknames: Record<string, string>; personMerges: PersonMerge[]; budgets: Budget[] }) => {
     setPTxs(newestFirst(saved.pTxs))
     setCategories(saved.categories.length ? saved.categories : DEFAULT_CATEGORIES.map((c) => ({ ...c })))
     setRules(saved.rules)
     setNicknames(saved.nicknames)
     setPersonMerges(saved.personMerges)
+    setBudgets(saved.budgets)
   }
 
   /**
@@ -320,6 +344,7 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
       setRules([])
       setNicknames({})
       setPersonMerges([])
+      setBudgets([])
       setRefDismissed([])
       setCategories(categories?.length ? categories : DEFAULT_CATEGORIES.map((c) => ({ ...c })))
       setPeriodId('month')
@@ -338,6 +363,7 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     setCategories(s.categories)
     setNicknames({})
     setPersonMerges([])
+    setBudgets([])
     setRefDismissed([])
     setPeriodId('month')
     setPFilters(CLEAR_PFILTERS)
@@ -362,6 +388,9 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     categoryName,
     findCategoryByName,
     rules,
+    budgets,
+    setBudget,
+    removeBudget,
     people,
     personName,
     setCategory,

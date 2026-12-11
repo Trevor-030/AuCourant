@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useApp } from '../../lib/store'
 import { addDays, dayMonth, money, plural } from '../../lib/format'
@@ -185,28 +186,25 @@ export function WeeklyReportScreen({ week }: { week: string }) {
 export function PastReports() {
   const { back, push, pTxs, today } = useApp()
   const { c } = useTheme()
-  const weeks = reportWeeks(pTxs, today)
+  const rows = useMemo(() => reportWeeks(pTxs, today).map((w) => ({ w, out: weeklyReport(pTxs, [], w).moneyOut })), [pTxs, today])
   return (
     <>
       <AppBar title="Past reports" onBack={back} />
       <Body padBottom={32}>
-        {weeks.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState icon={CalendarBlankIcon} title="No reports yet" body="A report is ready once a full week has passed since your first payment." action="Go back" onAction={back} />
         ) : (
           <Surface divided>
-            {weeks.map((w) => {
-              const r = weeklyReport(pTxs, [], w)
-              return (
-                <Row
-                  key={w}
-                  title={weekRange(w)}
-                  sub="Money out"
-                  end={money(r.moneyOut)}
-                  trailing={<CaretRightIcon size={20} color={c.fg2} />}
-                  onPress={() => push({ name: 'weekly-report', week: w })}
-                />
-              )
-            })}
+            {rows.map(({ w, out }) => (
+              <Row
+                key={w}
+                title={weekRange(w)}
+                sub="Money out"
+                end={money(out)}
+                trailing={<CaretRightIcon size={20} color={c.fg2} />}
+                onPress={() => push({ name: 'weekly-report', week: w })}
+              />
+            ))}
           </Surface>
         )}
       </Body>

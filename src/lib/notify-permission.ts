@@ -18,3 +18,7 @@ export async function askNotifications(): Promise<boolean> {
     NotifyNative.markAsked()
   }
 }
+
+/** What to show when the notification permission was refused or is blocked: the line and its Open settings action. */
+export const NOTIFY_OFF_TEXT = 'Notifications are off. You can turn them on in Android settings.'
+export const notifyOffAction = { label: 'Open settings', run: () => NotifyNative.openSettings() }

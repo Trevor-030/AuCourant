@@ -75,9 +75,11 @@ public class NotifyModule extends ReactContextBaseJavaModule implements Activity
         start(new Intent(Settings.ACTION_DATE_SETTINGS));
     }
 
-    /** Task 5 arms the weekly alarm here. */
+    /** The weekly time or switch changed: set or cancel the alarm. */
     @ReactMethod
     public void rearm() {
+        Context app = getReactApplicationContext().getApplicationContext();
+        StoreModule.runOnWorker(() -> WeeklyAlarm.arm(app));
     }
 
     /** The target the app was opened with (a notification tap), or null; cleared once read. */

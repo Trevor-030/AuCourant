@@ -4,15 +4,17 @@ import { useApp } from '../../lib/store'
 import { budgetState } from '../../lib/budgets'
 import { askNotifications } from '../../lib/notify-permission'
 import { totalsOf } from '../../lib/personal'
-import { money, plural } from '../../lib/format'
+import { money, plural, weekdayOf } from '../../lib/format'
+import { reportWeeks, weeklyReport } from '../../lib/weekly'
 import { BRAND, RADIUS, makeStyles, useTheme } from '../../theme'
 import { AppBar, Button, EmptyState, ErrorBox, IconButton, Row, SectionTitle, Skel, SkeletonRows, Surface, T, Lockup } from '../../ui/kit'
 import { NotifyNative } from '../../native/notify'
-import { BellIcon, CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, HashIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
+import { BellIcon, CalendarBlankIcon, CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, HashIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
 import { Body, BrandGradient } from '../../ui/layout'
 import { useCoachTarget } from '../../ui/overlays'
 import { BudgetBar, OVERALL_NAME, budgetText } from './budget'
 import { CategorySheet, PeriodSheet } from './shared'
+import { weekRange } from './weekly'
 
 const MAX_BARS = 6
 /** Reference-number suggestions shown before "and N more". */
@@ -24,7 +26,7 @@ const CLOCK_GAP_MS = 86_400_000
 export function PersonalHome() {
   const s = useStyles()
   const { c } = useTheme()
-  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds, refSuggestions, dismissReference, dataSource, clockGapMs, budgets, today, notifyPrefs, setNotify } = useApp()
+  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds, refSuggestions, dismissReference, dataSource, clockGapMs, budgets, today, notifyPrefs, setNotify, notify } = useApp()
   const [picker, setPicker] = useState(false)
   const [refPick, setRefPick] = useState<string | null>(null)
   const [allRefs, setAllRefs] = useState(false)
@@ -43,9 +45,13 @@ export function PersonalHome() {
     .slice(0, 2)
   const showNotifyCard = dataSource === 'messages' && notifyPrefs.pNotifyCard === 'new'
   const turnOn = async () => {
-    await askNotifications()
+    const granted = await askNotifications()
     setNotify({ pNotifyCard: 'done', notifyWeekly: true })
+    if (!granted) notify('Notifications are off. You can turn them on in Android settings.', { label: 'Open settings', run: () => NotifyNative.openSettings() })
   }
+  // Last week's report, Monday to Wednesday.
+  const weeks = reportWeeks(pTxs, today)
+  const lastWeek = weeks.length > 0 && [1, 2, 3].includes(weekdayOf(today)) ? weeklyReport(pTxs, [], weeks[0]) : null
   const clockWrong = dataSource === 'messages' && clockGapMs !== null && Math.abs(clockGapMs) > CLOCK_GAP_MS
 
   // Spending by category: money out only, biggest first.
@@ -150,6 +156,18 @@ export function PersonalHome() {
                     </Button>
                   </View>
                 </View>
+              </Surface>
+            )}
+
+            {lastWeek && (
+              <Surface>
+                <Row
+                  leading={<CalendarBlankIcon size={20} color={c.gold} />}
+                  title="Last week"
+                  sub={`${weekRange(lastWeek.from)} · ${money(lastWeek.moneyOut)} out`}
+                  trailing={<CaretRightIcon size={20} color={c.fg2} />}
+                  onPress={() => push({ name: 'weekly-report', week: lastWeek.from })}
+                />
               </Surface>
             )}
 

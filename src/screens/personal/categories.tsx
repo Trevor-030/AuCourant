@@ -9,7 +9,7 @@ import { AppBar, Button, Divided, EmptyState, IconButton, Row, SectionLabel, Ske
 import { CaretDownIcon, CaretRightIcon, CaretUpIcon, EyeIcon, EyeSlashIcon, GearSixIcon, GitMergeIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '../../ui/icons'
 import { Body } from '../../ui/layout'
 import { Sheet } from '../../ui/overlays'
-import { BudgetBar, BudgetSheet, OVERALL_NAME } from './budget'
+import { BudgetBar, BudgetSheet, OVERALL_NAME, budgetSpoken } from './budget'
 import { PDayHeader, PTxRow, PeriodSheet, pByDay } from './shared'
 
 /** Categories tab: each category with its total in the period. */
@@ -53,18 +53,28 @@ export function Categories() {
         ) : (
           <View style={{ gap: 24 }}>
             <Surface>
-              <Row
-                title={OVERALL_NAME}
-                titleWeight="medium"
-                sub={overall ? undefined : 'Set a monthly budget'}
-                trailing={<CaretRightIcon size={20} color={c.fg2} />}
-                onPress={() => setBudgetFor('all')}
-              />
-              {overall && (
-                <View style={s.barBox}>
-                  {monthNote && <ThisMonth />}
-                  <BudgetBar state={stateOf(overall)} thisMonth={monthNote} />
-                </View>
+              {overall ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={budgetSpoken(OVERALL_NAME, stateOf(overall), monthNote)}
+                  accessibilityHint="Change or remove the budget"
+                  onPress={() => setBudgetFor('all')}
+                  style={({ pressed }) => [pressed && { backgroundColor: c.inset }]}
+                >
+                  <Row title={OVERALL_NAME} titleWeight="medium" trailing={<CaretRightIcon size={20} color={c.fg2} />} />
+                  <View style={s.barBox}>
+                    {monthNote && <ThisMonth />}
+                    <BudgetBar state={stateOf(overall)} grouped />
+                  </View>
+                </Pressable>
+              ) : (
+                <Row
+                  title={OVERALL_NAME}
+                  titleWeight="medium"
+                  sub="Set a monthly budget"
+                  trailing={<CaretRightIcon size={20} color={c.fg2} />}
+                  onPress={() => setBudgetFor('all')}
+                />
               )}
             </Surface>
             {uncategorised.length > 0 && (
@@ -98,7 +108,7 @@ export function Categories() {
                       {budget && (
                         <View style={s.barBox}>
                           {monthNote && <ThisMonth />}
-                          <BudgetBar state={stateOf(budget)} thisMonth={monthNote} />
+                          <BudgetBar label={cat.name} state={stateOf(budget)} thisMonth={monthNote} />
                         </View>
                       )}
                     </View>
@@ -162,14 +172,14 @@ export function CategoryDetail({ id }: { id: string }) {
         <Surface style={{ marginTop: 16 }}>
           <Row
             title={budget ? 'Monthly budget' : 'Set a budget'}
-            sub={budget ? undefined : `A monthly limit for ${cat.name}`}
+            sub={budget ? 'Change or remove' : `A monthly limit for ${cat.name}`}
             trailing={<CaretRightIcon size={20} color={c.fg2} />}
             onPress={() => setBudgetOpen(true)}
           />
           {budget && (
             <View style={s.barBox}>
               {periodId !== 'month' && <ThisMonth />}
-              <BudgetBar state={budgetState(budget, pTxs, refunds, today)} thisMonth={periodId !== 'month'} />
+              <BudgetBar label={cat.name} state={budgetState(budget, pTxs, refunds, today)} thisMonth={periodId !== 'month'} />
             </View>
           )}
         </Surface>
@@ -315,7 +325,13 @@ function MergeCategorySheet({ fromId, onClose }: { fromId: string | null; onClos
           <Row
             key={c.id}
             title={c.name}
-            sub={fromHasBudget && fromId && budgets.some((b) => b.categoryId === c.id) ? `The budget on ${categoryName(fromId)} will be dropped.` : undefined}
+            sub={
+              fromHasBudget && fromId
+                ? budgets.some((b) => b.categoryId === c.id)
+                  ? `${c.name} already has a budget, so the one on ${categoryName(fromId)} is removed.`
+                  : `The budget on ${categoryName(fromId)} moves here.`
+                : undefined
+            }
             onPress={() => {
               if (fromId) mergeCategory(fromId, c.id)
               onClose()

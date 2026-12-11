@@ -4,7 +4,7 @@
  * send anything anywhere. Development builds keep it to load JavaScript from the computer.
  */
 const path = require('path')
-const { withoutInternet } = require(path.join(__dirname, '..', 'plugins', 'with-aucourant-native.js'))
+const { withoutInternet, withInsightsManifest } = require(path.join(__dirname, '..', 'plugins', 'with-aucourant-native.js'))
 
 let passed = 0
 const failures = []
@@ -30,6 +30,25 @@ check('other permissions kept', out.manifest['uses-permission'].filter((p) => !p
 const added = withoutInternet(manifest(['android.permission.READ_SMS']))
 check('removal added when not listed', internet(added).map((p) => p.$['tools:node']), ['remove'])
 check('running twice adds no second entry', internet(withoutInternet(added)).length, 1)
+
+// Insights: boot permission and a private receiver for the weekly alarm and system broadcasts.
+const BOOT = 'android.permission.RECEIVE_BOOT_COMPLETED'
+const withApp = (perms) => ({ manifest: { $: {}, 'uses-permission': perms.map((p) => ({ $: { 'android:name': p } })), application: [{ $: {} }] } })
+const ins = withInsightsManifest(withApp(['android.permission.READ_SMS', 'android.permission.POST_NOTIFICATIONS']))
+const names = ins.manifest['uses-permission'].map((p) => p.$['android:name'])
+check('boot permission added', names.filter((n) => n === BOOT).length, 1)
+check('notification permission not duplicated', names.filter((n) => n === 'android.permission.POST_NOTIFICATIONS').length, 1)
+const recv = ins.manifest.application[0].receiver.filter((r) => r.$['android:name'] === 'com.aucourant.nativebridge.InsightsReceiver')
+check('one InsightsReceiver', recv.length, 1)
+check('receiver not exported', recv[0] && recv[0].$['android:exported'], 'false')
+check(
+  'receiver system actions',
+  recv[0] && recv[0]['intent-filter'][0].action.map((a) => a.$['android:name']).sort(),
+  ['android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED', 'android.intent.action.TIMEZONE_CHANGED', 'android.intent.action.TIME_SET'],
+)
+const again = withInsightsManifest(ins)
+check('insights twice adds nothing', [again.manifest['uses-permission'].filter((p) => p.$['android:name'] === BOOT).length, again.manifest.application[0].receiver.length], [1, 1])
+check('internet still removed with insights', internet(withoutInternet(again)).map((p) => p.$['tools:node']), ['remove'])
 
 console.log(`${passed} passed, ${failures.length} failed`)
 for (const f of failures) console.log('FAIL ' + f)

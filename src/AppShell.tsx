@@ -6,6 +6,7 @@ import { SaveError, useApp, type OnbStep, type Route, type Tab } from './lib/sto
 import { plural } from './lib/format'
 import { SmsNative } from './native'
 import { CrashNative } from './native/crash'
+import { NotifyNative } from './native/notify'
 import { StoreNative } from './native/store'
 import { DURATION, makeStyles, useTheme } from './theme'
 import { T } from './ui/kit'
@@ -25,6 +26,8 @@ import { PersonalTransactions, PersonalTxDetail } from './screens/personal/trans
 import { Person } from './screens/personal/person'
 import { Categories, CategoryDetail, ManageCategories } from './screens/personal/categories'
 import { PersonalExport } from './screens/personal/export'
+import { PastReports, WeeklyReportScreen } from './screens/personal/weekly'
+import { Notifications } from './screens/notifications'
 
 const NAV_ROUTES: Route['name'][] = ['home', 'groups', 'transactions', 'categories', 'export', 'group', 'tx', 'person', 'category']
 
@@ -137,6 +140,12 @@ function Screen({ route }: { route: Route }) {
       return <CategoryDetail id={route.id} />
     case 'manage-categories':
       return <ManageCategories />
+    case 'weekly-report':
+      return <WeeklyReportScreen week={route.week} />
+    case 'past-reports':
+      return <PastReports />
+    case 'notifications':
+      return <Notifications />
     case 'person':
       return <Person id={route.id} />
     case 'groups':
@@ -367,6 +376,43 @@ function useNewMessages() {
   }, [on])
 }
 
+/**
+ * A notification tap leaves a target in Java (`week:<monday>`, `category:<id>` or `category:all`, `waiting`).
+ * It is read once the app is open (after unlock, when a lock is set) and each time the app comes back to the
+ * front, so a tap that arrived while locked opens after unlock. Personal only; the screens open on top of Home.
+ */
+function useNotificationTarget() {
+  const app = useApp()
+  const ref = useRef(app)
+  ref.current = app
+  const inApp = app.phase.kind === 'app'
+  useEffect(() => {
+    if (!inApp) return
+    const open = async () => {
+      if (ref.current.phase.kind !== 'app') return
+      const target = await NotifyNative.takeTarget()
+      const a = ref.current
+      if (!target || a.useType !== 'personal' || a.phase.kind !== 'app') return
+      if (target === 'waiting') {
+        a.setPFilters({ inPeriod: false, dir: null, categoryId: 'none', personKey: null, query: '' })
+        a.setTab('transactions')
+      } else if (target === 'category:all') {
+        a.setTab('categories')
+      } else if (target.startsWith('category:')) {
+        const id = target.slice('category:'.length)
+        a.setTab('categories')
+        if (a.allCategories.some((x) => x.id === id)) a.push({ name: 'category', id })
+      } else if (/^week:\d{4}-\d{2}-\d{2}$/.test(target)) {
+        a.setTab('home')
+        a.push({ name: 'weekly-report', week: target.slice('week:'.length) })
+      }
+    }
+    void open()
+    const sub = AppState.addEventListener('change', (st) => st === 'active' && void open())
+    return () => sub.remove()
+  }, [inApp])
+}
+
 /** 8px rise plus fade when the screen changes. Reduced motion: 100ms fade. */
 function Transition({ id, children }: { id: string; children: ReactNode }) {
   const { reduced } = useTheme()
@@ -387,9 +433,10 @@ export function AppShell() {
   useHardwareBack()
   useNewMessages()
   useAutoLock()
+  useNotificationTarget()
   const inApp = phase.kind === 'app'
   const showNav = inApp && NAV_ROUTES.includes(route.name)
-  const key = phase.kind === 'app' ? `app:${stack.length}:${route.name}:${'id' in route ? route.id : ''}` : `${phase.kind}:${phase.step}`
+  const key = phase.kind === 'app' ? `app:${stack.length}:${route.name}:${'id' in route ? route.id : 'week' in route ? route.week : ''}` : `${phase.kind}:${phase.step}`
   // Steps for the problem report. The screen's name only: ids can hold phone numbers.
   const screen = phase.kind === 'app' ? `app ${route.name}` : `${phase.kind} ${phase.step}`
   useEffect(() => CrashNative.step(`screen ${screen} shown`), [screen])

@@ -131,8 +131,22 @@ public class StoreModule extends ReactContextBaseJavaModule {
             settings.append('}');
             LockEntity lock = dao().lock();
             String lockJson = lock == null ? "null" : "{\"type\":" + Json.write(lock.type) + ",\"fingerprint\":" + lock.fingerprint + "}";
-            return "{\"lists\":" + lists + ",\"settings\":" + settings + ",\"lock\":" + lockJson + "}";
+            String result = "{\"lists\":" + lists + ",\"settings\":" + settings + ",\"lock\":" + lockJson + "}";
+            try {
+                // A report missed while the phone was off is sent now; InsightsRunner never throws, the catch is for the rest.
+                Context app = getReactApplicationContext().getApplicationContext();
+                InsightsRunner.weekly(app, false);
+                WeeklyAlarm.arm(app);
+            } catch (Throwable e) {
+                CrashLog.record("Weekly report failed", e.getClass().getSimpleName());
+            }
+            return result;
         });
+    }
+
+    /** Runs a job on the storage worker, so it never overlaps a save or scan. */
+    static void runOnWorker(Runnable job) {
+        WORKER.execute(job);
     }
 
     /** Saves edits: [{ table, upsert: [{ id, position, json }], remove: [id] }], in one transaction. */

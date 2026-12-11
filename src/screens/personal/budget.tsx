@@ -21,8 +21,11 @@ export function budgetText(state: BudgetState): string {
   return `${money(state.spent)} of ${money(state.limit)} · ${over ? `${money(-state.left)} over` : `${money(state.left)} left`} · ${plural(state.daysLeft, 'day')} to go`
 }
 
-/** `grouped`: inside a row that is already one accessible button, so the bar adds no focus stop of its own. */
-export function BudgetBar({ name, state, grouped }: { name?: string; state: BudgetState; grouped?: boolean }) {
+/**
+ * `grouped`: inside a row that is already one accessible button, so the bar adds no focus stop of its own.
+ * `thisMonth`: the screen shows another period, so the spoken label says these figures are for this month.
+ */
+export function BudgetBar({ name, state, grouped, thisMonth }: { name?: string; state: BudgetState; grouped?: boolean; thisMonth?: boolean }) {
   const s = useStyles()
   const { c } = useTheme()
   const over = state.left < 0
@@ -33,7 +36,7 @@ export function BudgetBar({ name, state, grouped }: { name?: string; state: Budg
     <View
       accessible={!grouped}
       accessibilityRole={grouped ? undefined : 'progressbar'}
-      accessibilityLabel={grouped ? undefined : `${name ? name + ': ' : ''}${text}`}
+      accessibilityLabel={grouped ? undefined : `${name ? name + ': ' : ''}${thisMonth ? 'This month, ' : ''}${text}`}
       accessibilityValue={grouped ? undefined : { min: 0, max: 100, now }}
       style={s.bar}
     >

@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useApp } from '../../lib/store'
+import { budgetState } from '../../lib/budgets'
+import { askNotifications } from '../../lib/notify-permission'
 import { totalsOf } from '../../lib/personal'
 import { money, plural } from '../../lib/format'
 import { BRAND, RADIUS, makeStyles, useTheme } from '../../theme'
 import { AppBar, Button, EmptyState, ErrorBox, IconButton, Row, SectionTitle, Skel, SkeletonRows, Surface, T, Lockup } from '../../ui/kit'
 import { NotifyNative } from '../../native/notify'
-import { CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, HashIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
+import { BellIcon, CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, HashIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
 import { Body, BrandGradient } from '../../ui/layout'
 import { useCoachTarget } from '../../ui/overlays'
+import { BudgetBar, OVERALL_NAME, budgetText } from './budget'
 import { CategorySheet, PeriodSheet } from './shared'
 
 const MAX_BARS = 6
@@ -21,7 +24,7 @@ const CLOCK_GAP_MS = 86_400_000
 export function PersonalHome() {
   const s = useStyles()
   const { c } = useTheme()
-  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds, refSuggestions, dismissReference, dataSource, clockGapMs } = useApp()
+  const { demo, period, pTxsIn, periodId, unread, push, setTab, setPFilters, categoryName, pTxs, refunds, refSuggestions, dismissReference, dataSource, clockGapMs, budgets, today, notifyPrefs, setNotify } = useApp()
   const [picker, setPicker] = useState(false)
   const [refPick, setRefPick] = useState<string | null>(null)
   const [allRefs, setAllRefs] = useState(false)
@@ -33,6 +36,16 @@ export function PersonalHome() {
   const tot = totalsOf(list, refunds)
   const uncategorised = list.filter((t) => !t.categoryId).length
   const attention = uncategorised + unread.length
+  // The two budgets closest to (or past) their limit this month.
+  const topBudgets = budgets
+    .map((b) => ({ b, state: budgetState(b, pTxs, refunds, today) }))
+    .sort((x, y) => y.state.share - x.state.share)
+    .slice(0, 2)
+  const showNotifyCard = dataSource === 'messages' && notifyPrefs.pNotifyCard === 'new'
+  const turnOn = async () => {
+    await askNotifications()
+    setNotify({ pNotifyCard: 'done', notifyWeekly: true })
+  }
   const clockWrong = dataSource === 'messages' && clockGapMs !== null && Math.abs(clockGapMs) > CLOCK_GAP_MS
 
   // Spending by category: money out only, biggest first.
@@ -118,6 +131,28 @@ export function PersonalHome() {
               </View>
             </BrandGradient>
 
+            {showNotifyCard && (
+              <Surface>
+                <View style={s.notifyCard}>
+                  <View style={s.notifyHead}>
+                    <BellIcon size={20} color={c.gold} />
+                    <T w="medium" style={{ flex: 1 }}>
+                      Get a short report every Monday
+                    </T>
+                  </View>
+                  <T v="sec" tone="fg2">
+                    See last week's money in and out, and hear when a budget is nearly used up.
+                  </T>
+                  <View style={s.notifyActions}>
+                    <Button onPress={turnOn}>Turn on</Button>
+                    <Button variant="text" onPress={() => setNotify({ pNotifyCard: 'dismissed' })}>
+                      Not now
+                    </Button>
+                  </View>
+                </View>
+              </Surface>
+            )}
+
             {attention > 0 ? (
               <View {...reviewTarget} style={s.decision} accessibilityLabel="Needs attention">
                 <T v="section" w="semibold" tone="onDecision">
@@ -168,6 +203,28 @@ export function PersonalHome() {
                     {`And ${refsMore} more`}
                   </Button>
                 )}
+              </View>
+            )}
+
+            {topBudgets.length > 0 && (
+              <View>
+                <SectionTitle>Budgets</SectionTitle>
+                <Surface>
+                  {topBudgets.map(({ b, state }) => {
+                    const name = b.categoryId ? categoryName(b.categoryId) : OVERALL_NAME
+                    return (
+                      <Pressable
+                        key={b.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${name}: ${budgetText(state)}`}
+                        onPress={() => (b.categoryId ? push({ name: 'category', id: b.categoryId }) : setTab('categories'))}
+                        style={({ pressed }) => [s.budget, pressed && { backgroundColor: c.inset }]}
+                      >
+                        <BudgetBar name={name} state={state} grouped />
+                      </Pressable>
+                    )
+                  })}
+                </Surface>
               </View>
             )}
 
@@ -258,6 +315,10 @@ function HomeSkeleton() {
 
 const useStyles = makeStyles((c) => ({
   stack: { gap: 24 },
+  notifyCard: { padding: 16, gap: 8 },
+  notifyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  notifyHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  budget: { paddingHorizontal: 16, paddingVertical: 12 },
   refActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingBottom: 12 },
   period: {
     minHeight: 56,

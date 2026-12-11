@@ -85,8 +85,7 @@ final class InsightsRunner {
         in.budgetsOn = flag(setting(dao, "notifyBudgets"));
         in.waitingOn = flag(setting(dao, "notifyWaiting"));
         in.weeklyOn = flag(setting(dao, "notifyWeekly"));
-        Object day = setting(dao, "weeklyDay");
-        in.weeklyDay = day instanceof Number ? ((Number) day).intValue() : 1;
+        in.weeklyDay = weeklyDay(setting(dao, "weeklyDay"));
         in.weeklyMinutes = minutes(setting(dao, "weeklyTime"));
 
         List<Notice> out = new ArrayList<>();
@@ -110,6 +109,18 @@ final class InsightsRunner {
         if (!keys.isEmpty()) dao.upsert(keys);
         if (!remove.isEmpty()) dao.delete(Kinds.NOTICES, remove);
         return post;
+    }
+
+    /** The weekly report's settings: day 1 (Monday) to 7 (Sunday) and minutes since midnight, or null when switched off. */
+    static int[] weeklySchedule(Context context) {
+        StoreDao dao = AuCourantDatabase.get(context).dao();
+        if (!flag(setting(dao, "notifyWeekly"))) return null;
+        Object day = setting(dao, "weeklyDay");
+        return new int[] {weeklyDay(day), minutes(setting(dao, "weeklyTime"))};
+    }
+
+    private static int weeklyDay(Object day) {
+        return day instanceof Number ? ((Number) day).intValue() : 1;
     }
 
     private static Object setting(StoreDao dao, String key) {

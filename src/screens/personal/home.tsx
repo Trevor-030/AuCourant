@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useApp } from '../../lib/store'
 import { budgetState } from '../../lib/budgets'
-import { askNotifications } from '../../lib/notify-permission'
+import { NOTIFY_OFF_TEXT, askNotifications, notifyOffAction } from '../../lib/notify-permission'
 import { totalsOf } from '../../lib/personal'
 import { money, plural, weekdayOf } from '../../lib/format'
 import { reportWeeks, weeklyReport } from '../../lib/weekly'
@@ -12,7 +12,7 @@ import { NotifyNative } from '../../native/notify'
 import { BellIcon, CalendarBlankIcon, CaretDownIcon, CaretRightIcon, ChatSlashIcon, CheckCircleIcon, GearSixIcon, HashIcon, ReceiptIcon, TagIcon, type Icon } from '../../ui/icons'
 import { Body, BrandGradient } from '../../ui/layout'
 import { useCoachTarget } from '../../ui/overlays'
-import { BudgetBar, OVERALL_NAME, budgetText } from './budget'
+import { BudgetBar, OVERALL_NAME, budgetSpoken } from './budget'
 import { CategorySheet, PeriodSheet } from './shared'
 import { weekRange } from './weekly'
 
@@ -47,7 +47,7 @@ export function PersonalHome() {
   const turnOn = async () => {
     const granted = await askNotifications()
     setNotify({ pNotifyCard: 'done', notifyWeekly: true })
-    if (!granted) notify('Notifications are off. You can turn them on in Android settings.', { label: 'Open settings', run: () => NotifyNative.openSettings() })
+    if (!granted) notify(NOTIFY_OFF_TEXT, notifyOffAction)
   }
   // Last week's report, Monday to Wednesday.
   const weeks = reportWeeks(pTxs, today)
@@ -97,10 +97,17 @@ export function PersonalHome() {
             </View>
 
             {clockWrong && (
-              <>
-                <ErrorBox>Your phone's date looks wrong. Budgets and reports use it.</ErrorBox>
-                {NotifyNative.available() && <Button variant="secondary" onPress={() => NotifyNative.openDateSettings()}>Open date settings</Button>}
-              </>
+              <ErrorBox
+                action={
+                  NotifyNative.available() ? (
+                    <Button variant="secondary" style={{ marginTop: 8, alignSelf: 'flex-start' }} onPress={() => NotifyNative.openDateSettings()}>
+                      Open date settings
+                    </Button>
+                  ) : undefined
+                }
+              >
+                Your phone's date looks wrong, so budgets and reports may be off. Set the date and time to automatic in Android settings.
+              </ErrorBox>
             )}
 
             {demo === 'error' && <ErrorBox>We couldn't read new messages. Your saved payments are all here.</ErrorBox>}
@@ -137,40 +144,6 @@ export function PersonalHome() {
               </View>
             </BrandGradient>
 
-            {showNotifyCard && (
-              <Surface>
-                <View style={s.notifyCard}>
-                  <View style={s.notifyHead}>
-                    <BellIcon size={20} color={c.gold} />
-                    <T w="medium" style={{ flex: 1 }}>
-                      Get a short report every Monday
-                    </T>
-                  </View>
-                  <T v="sec" tone="fg2">
-                    See last week's money in and out, and hear when a budget is nearly used up.
-                  </T>
-                  <View style={s.notifyActions}>
-                    <Button onPress={turnOn}>Turn on</Button>
-                    <Button variant="text" onPress={() => setNotify({ pNotifyCard: 'dismissed' })}>
-                      Not now
-                    </Button>
-                  </View>
-                </View>
-              </Surface>
-            )}
-
-            {lastWeek && (
-              <Surface>
-                <Row
-                  leading={<CalendarBlankIcon size={20} color={c.gold} />}
-                  title="Last week"
-                  sub={`${weekRange(lastWeek.from)} · ${money(lastWeek.moneyOut)} out`}
-                  trailing={<CaretRightIcon size={20} color={c.fg2} />}
-                  onPress={() => push({ name: 'weekly-report', week: lastWeek.from })}
-                />
-              </Surface>
-            )}
-
             {attention > 0 ? (
               <View {...reviewTarget} style={s.decision} accessibilityLabel="Needs attention">
                 <T v="section" w="semibold" tone="onDecision">
@@ -191,6 +164,40 @@ export function PersonalHome() {
             ) : (
               <Surface>
                 <Row leading={<CheckCircleIcon size={20} color={c.gold} />} title="Everything is sorted" sub="Every payment in this period has a category." />
+              </Surface>
+            )}
+
+            {lastWeek && (
+              <Surface>
+                <Row
+                  leading={<CalendarBlankIcon size={20} color={c.gold} />}
+                  title="Last week's report"
+                  sub={`${weekRange(lastWeek.from)} · ${money(lastWeek.moneyOut)} out`}
+                  trailing={<CaretRightIcon size={20} color={c.fg2} />}
+                  onPress={() => push({ name: 'weekly-report', week: lastWeek.from })}
+                />
+              </Surface>
+            )}
+
+            {showNotifyCard && (
+              <Surface>
+                <View style={s.notifyCard}>
+                  <View style={s.notifyHead}>
+                    <BellIcon size={20} color={c.gold} />
+                    <T w="medium" style={{ flex: 1 }}>
+                      Get a short report every Monday
+                    </T>
+                  </View>
+                  <T v="sec" tone="fg2">
+                    See last week's money in and out, and hear when a budget is nearly used up.
+                  </T>
+                  <View style={s.notifyActions}>
+                    <Button onPress={turnOn}>Turn on report</Button>
+                    <Button variant="text" onPress={() => setNotify({ pNotifyCard: 'dismissed' })}>
+                      Not now
+                    </Button>
+                  </View>
+                </View>
               </Surface>
             )}
 
@@ -226,15 +233,15 @@ export function PersonalHome() {
 
             {topBudgets.length > 0 && (
               <View>
-                <SectionTitle>Budgets</SectionTitle>
-                <Surface>
+                <SectionTitle>Budgets this month</SectionTitle>
+                <Surface divided>
                   {topBudgets.map(({ b, state }) => {
                     const name = b.categoryId ? categoryName(b.categoryId) : OVERALL_NAME
                     return (
                       <Pressable
                         key={b.id}
                         accessibilityRole="button"
-                        accessibilityLabel={`${name}: ${budgetText(state)}`}
+                        accessibilityLabel={budgetSpoken(name, state)}
                         onPress={() => (b.categoryId ? push({ name: 'category', id: b.categoryId }) : setTab('categories'))}
                         style={({ pressed }) => [s.budget, pressed && { backgroundColor: c.inset }]}
                       >
@@ -242,6 +249,15 @@ export function PersonalHome() {
                       </Pressable>
                     )
                   })}
+                  {budgets.length > 2 && (
+                    <Row
+                      title={`All ${budgets.length} budgets`}
+                      titleTone="accent"
+                      titleWeight="medium"
+                      trailing={<CaretRightIcon size={20} color={c.accent} />}
+                      onPress={() => setTab('categories')}
+                    />
+                  )}
                 </Surface>
               </View>
             )}

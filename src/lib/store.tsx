@@ -24,12 +24,13 @@ import { DAYS, TODAY, addDays, inWindow, latestWeekday, longDate, normalize, pho
 import { codeDoubt, NO_REFERENCE, type CodeName } from './inbox'
 import { createSaveQueue, launchPhase, mergeScan, settleNew, undoNaming, type GroupChange } from './persist'
 import { usePersonalState, type PExportPrefs } from './personal'
-import { DEFAULT_CATEGORIES, type Category, type CategoryRule, type PTx } from './personal-data'
+import { DEFAULT_CATEGORIES, type Budget, type Category, type CategoryRule, type PTx } from './personal-data'
 import type { PersonMerge } from './personal-merge'
 import type { PeriodId } from './periods'
 import type { ReportFormat } from './report'
 import { StoreNative, type LockCheck, type NativeScanResult, type Snapshot } from '../native/store'
 import { CrashNative } from '../native/crash'
+import { NotifyNative } from '../native/notify'
 import { FingerprintNative, hasNative, LockNative, type FingerprintResult, type FingerprintStatus } from '../native'
 
 export type ThemePref = 'dark' | 'light' | 'system'
@@ -81,6 +82,37 @@ export type SessionDraft = { name: string; date: string; start: string; end: str
 /** Sample payments (Expo Go, or before the first scan), or payments read from this phone's messages. */
 export type DataSource = 'sample' | 'messages'
 export type ScanResult = { messages: number; newPayments: number }
+
+/**
+ * What AuCourant may tell the user about, and when. Saved as settings under these names; Java reads the same keys
+ * (InsightsRunner). `pNotifyCard`: the one-time Home card, until the user answers it.
+ */
+export type NotifyPrefs = {
+  notifyWeekly: boolean
+  notifyBudgets: boolean
+  notifyWaiting: boolean
+  /** 1 = Monday to 7 = Sunday. */
+  weeklyDay: number
+  /** "HH:MM", 24 hours. */
+  weeklyTime: string
+  pNotifyCard: 'new' | 'dismissed' | 'done'
+}
+export const DEFAULT_NOTIFY: NotifyPrefs = { notifyWeekly: true, notifyBudgets: true, notifyWaiting: true, weeklyDay: 1, weeklyTime: '08:00', pNotifyCard: 'new' }
+const weeklyKey = (p: NotifyPrefs) => `${p.notifyWeekly}|${p.weeklyDay}|${p.weeklyTime}`
+
+/** Saved notification settings, each checked on its own: anything missing or odd keeps its default. */
+function notifyPrefsOf(st: Record<string, unknown>): NotifyPrefs {
+  const d = DEFAULT_NOTIFY
+  const flag = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def)
+  return {
+    notifyWeekly: flag(st.notifyWeekly, d.notifyWeekly),
+    notifyBudgets: flag(st.notifyBudgets, d.notifyBudgets),
+    notifyWaiting: flag(st.notifyWaiting, d.notifyWaiting),
+    weeklyDay: typeof st.weeklyDay === 'number' && Number.isInteger(st.weeklyDay) && st.weeklyDay >= 1 && st.weeklyDay <= 7 ? st.weeklyDay : d.weeklyDay,
+    weeklyTime: typeof st.weeklyTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(st.weeklyTime) ? st.weeklyTime : d.weeklyTime,
+    pNotifyCard: st.pNotifyCard === 'dismissed' || st.pNotifyCard === 'done' || st.pNotifyCard === 'new' ? st.pNotifyCard : d.pNotifyCard,
+  }
+}
 
 /** A scan could not start because edits could not be saved first. */
 export class SaveError extends Error {
@@ -202,6 +234,12 @@ function useAppState() {
   const [txFilters, setTxFilters] = useState<TxFilters>({ thisService: true, groupId: null, query: '' })
   const [sessionDraft, setSessionDraft] = useState<SessionDraft | null>(null)
 
+  /** Notification choices (Settings > Notifications, the Home card). Saved with the settings; Java reads the same keys. */
+  const [notifyPrefs, setNotifyPrefs] = useState<NotifyPrefs>(DEFAULT_NOTIFY)
+  /** The weekly choices the alarm was last set from. */
+  const armedWeekly = useRef(weeklyKey(DEFAULT_NOTIFY))
+  const setNotify = useCallback((patch: Partial<NotifyPrefs>) => setNotifyPrefs((p) => ({ ...p, ...patch })), [])
+
   const notify = useCallback((message: string, action?: Snack['action']) => {
     setSnack({ id: Date.now() + Math.random(), message, action })
   }, [])
@@ -240,18 +278,28 @@ function useAppState() {
   useSaved('nickname', nicknameRows)
   useSaved('group_change', changes)
   useSaved('person_merge', personal.personMerges, true)
+  useSaved('budget', personal.budgets, true)
 
   const settings = useMemo(
-    () => ({ useType, themePref, exportPrefs, pExportPrefs: personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, periodId: personal.periodId, pRefDismissed: personal.refDismissed }),
-    [useType, themePref, exportPrefs, personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, personal.periodId, personal.refDismissed],
+    () => ({ useType, themePref, exportPrefs, pExportPrefs: personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, periodId: personal.periodId, pRefDismissed: personal.refDismissed, ...notifyPrefs }),
+    [useType, themePref, exportPrefs, personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, personal.periodId, personal.refDismissed, notifyPrefs],
   )
   useEffect(() => {
     if (!canSave) return
     const t = setTimeout(() => {
-      StoreNative.saveSettings(settings).catch(() => setSaveFailed(true))
+      StoreNative.saveSettings(settings)
+        .then(() => {
+          // The weekly alarm reads the saved settings, so it is set again once they are saved.
+          const key = weeklyKey(notifyPrefs)
+          if (key !== armedWeekly.current) {
+            armedWeekly.current = key
+            NotifyNative.rearm()
+          }
+        })
+        .catch(() => setSaveFailed(true))
     }, 300)
     return () => clearTimeout(t)
-  }, [settings, canSave])
+  }, [settings, canSave]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (saveFailed) notify("Couldn't save. Try again.")
@@ -724,7 +772,7 @@ function useAppState() {
       queue.markSaved('code_entry', cCodes, { replace: true })
       queue.markSaved('personal_tx', cPTxs, { replace: true })
       queue.markSaved('category', categories, { replace: true })
-      for (const t of ['special', 'category_rule', 'nickname', 'group_change', 'person_merge']) queue.markSaved(t, [], { replace: true })
+      for (const t of ['special', 'category_rule', 'nickname', 'group_change', 'person_merge', 'budget']) queue.markSaved(t, [], { replace: true })
       setServiceId('w:' + latestWeekday(phoneToday(), weekly.day))
       setTxFilters({ thisService: true, groupId: null, query: '' })
       setSessionDraft(null)
@@ -768,6 +816,9 @@ function useAppState() {
     if (st.periodId) personal.setPeriodId(st.periodId as PeriodId)
     if (Array.isArray(st.pRefDismissed)) personal.setRefDismissed(st.pRefDismissed.filter((x): x is string => typeof x === 'string'))
     if (st.weekly) setWeekly(st.weekly as Weekly)
+    const prefs = notifyPrefsOf(st)
+    armedWeekly.current = weeklyKey(prefs)
+    setNotifyPrefs(prefs)
     if (Array.isArray(st.firstRunCodes)) setFirstRunCodes(st.firstRunCodes as CodeName[])
     const done = st.onboarded === true
     setOnboarded(done)
@@ -791,8 +842,9 @@ function useAppState() {
         rules: get<CategoryRule>('category_rule'),
         nicknames: Object.fromEntries(nicknames.map((n) => [n.personKey, n.nickname])),
         personMerges: get<PersonMerge>('person_merge'),
+        budgets: get<Budget>('budget'),
       })
-      for (const kind of ['church_group', 'merge_record', 'suggestion', 'special', 'code_entry', 'personal_tx', 'category', 'category_rule', 'nickname', 'group_change', 'person_merge']) {
+      for (const kind of ['church_group', 'merge_record', 'suggestion', 'special', 'code_entry', 'personal_tx', 'category', 'category_rule', 'nickname', 'group_change', 'person_merge', 'budget']) {
         queue.markSaved(kind, get<{ id: string }>(kind), { replace: true })
       }
       queue.markSaved('church_tx', txs, { replace: true })
@@ -855,6 +907,7 @@ function useAppState() {
     memLock.current = null
     setLock(null)
     setUseType('church')
+    setNotifyPrefs(DEFAULT_NOTIFY)
     setCoachStep(null)
     setSnack(null)
     setExportPrefs({ format: 'pdf', hideMembers: false, fields: [...EXPORT_FIELDS] })
@@ -973,6 +1026,8 @@ function useAppState() {
     snack,
     setSnack,
     notify,
+    notifyPrefs,
+    setNotify,
     exportPrefs,
     setExportPrefs,
     txFilters,

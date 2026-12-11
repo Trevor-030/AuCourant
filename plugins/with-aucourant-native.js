@@ -12,7 +12,8 @@
  *   6. declares SmsReceiver, which hears about new SMS,
  *   7. adds AndroidX Biometric (fingerprint unlock),
  *   8. declares CrashProvider, which starts the problem recorder before the app,
- *   9. in EAS builds only, removes the internet permission (withNoInternet).
+ *   9. declares InsightsReceiver and RECEIVE_BOOT_COMPLETED (weekly report alarm),
+ *  10. in EAS builds only, removes the internet permission (withNoInternet).
  */
 const fs = require('fs')
 const path = require('path')
@@ -139,6 +140,42 @@ const withCrashProvider = (config) =>
     return cfg
   })
 
+/**
+ * Weekly report alarm: re-armed after a restart, a clock or time zone change and an update.
+ * InsightsReceiver is not exported; the alarm reaches it through an explicit PendingIntent, and the system
+ * broadcasts below are delivered to non-exported receivers. POST_NOTIFICATIONS is declared in app.json.
+ */
+function withInsightsManifest(manifest) {
+  const m = manifest.manifest
+  const boot = 'android.permission.RECEIVE_BOOT_COMPLETED'
+  const perms = m['uses-permission'] ?? []
+  if (!perms.some((p) => p.$['android:name'] === boot)) perms.push({ $: { 'android:name': boot } })
+  m['uses-permission'] = perms
+  const app = m.application[0]
+  const name = `${PKG}.InsightsReceiver`
+  app.receiver = (app.receiver ?? []).filter((r) => r.$['android:name'] !== name)
+  app.receiver.push({
+    $: { 'android:name': name, 'android:exported': 'false' },
+    'intent-filter': [
+      {
+        action: [
+          'android.intent.action.BOOT_COMPLETED',
+          'android.intent.action.TIME_SET',
+          'android.intent.action.TIMEZONE_CHANGED',
+          'android.intent.action.MY_PACKAGE_REPLACED',
+        ].map((a) => ({ $: { 'android:name': a } })),
+      },
+    ],
+  })
+  return manifest
+}
+
+const withInsights = (config) =>
+  withAndroidManifest(config, (cfg) => {
+    cfg.modResults = withInsightsManifest(cfg.modResults)
+    return cfg
+  })
+
 /** Fingerprint unlock (FingerprintModule.java). 1.1.0 is the newest stable release (checked 2026-11-22). */
 const BIOMETRIC = '1.1.0'
 const withBiometric = (config) =>
@@ -175,5 +212,6 @@ const withNoInternet = (config) =>
     : config
 
 module.exports = (config) =>
-  withNoInternet(withCrashProvider(withBiometric(withSmsReceiver(withRoom(with64BitOnly(withFileProvider(withPackageRegistered(withJavaSources(config)))))))))
+  withNoInternet(withInsights(withCrashProvider(withBiometric(withSmsReceiver(withRoom(with64BitOnly(withFileProvider(withPackageRegistered(withJavaSources(config))))))))))
 module.exports.withoutInternet = withoutInternet
+module.exports.withInsightsManifest = withInsightsManifest

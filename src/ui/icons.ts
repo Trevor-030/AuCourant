@@ -10,6 +10,7 @@ export { ArrowsLeftRightIcon } from 'phosphor-react-native/src/icons/ArrowsLeftR
 export { ArrowUpIcon } from 'phosphor-react-native/src/icons/ArrowUp'
 export { ArrowUpRightIcon } from 'phosphor-react-native/src/icons/ArrowUpRight'
 export { BackspaceIcon } from 'phosphor-react-native/src/icons/Backspace'
+export { BellIcon } from 'phosphor-react-native/src/icons/Bell'
 export { BuildingsIcon } from 'phosphor-react-native/src/icons/Buildings'
 export { CalendarBlankIcon } from 'phosphor-react-native/src/icons/CalendarBlank'
 export { CaretDownIcon } from 'phosphor-react-native/src/icons/CaretDown'

@@ -386,13 +386,22 @@ function useNotificationTarget() {
   const ref = useRef(app)
   ref.current = app
   const inApp = app.phase.kind === 'app'
+  /** A target already taken from Java while the app was locking: kept until the app is open. */
+  const pending = useRef<string | null>(null)
   useEffect(() => {
     if (!inApp) return
     const open = async () => {
       if (ref.current.phase.kind !== 'app') return
-      const target = await NotifyNative.takeTarget()
+      // Auto-lock may set the lock right after this check: a taken target waits here, not lost.
+      const target = pending.current ?? (await NotifyNative.takeTarget())
+      pending.current = null
       const a = ref.current
-      if (!target || a.useType !== 'personal' || a.phase.kind !== 'app') return
+      if (!target) return
+      if (a.phase.kind !== 'app') {
+        pending.current = target
+        return
+      }
+      if (a.useType !== 'personal') return
       if (target === 'waiting') {
         a.setPFilters({ inPeriod: false, dir: null, categoryId: 'none', personKey: null, query: '' })
         a.setTab('transactions')

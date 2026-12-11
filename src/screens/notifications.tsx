@@ -49,13 +49,16 @@ export function Notifications() {
                 {status === 'denied' ? (
                   <>
                     <T w="medium">Notifications are off for AuCourant</T>
+                    <T v="sec" tone="fg2">
+                      Weekly reports and budget alerts will not arrive until you turn them on in Android settings.
+                    </T>
                     <Button variant="secondary" onPress={() => NotifyNative.openSettings()}>
                       Open settings
                     </Button>
                   </>
                 ) : (
                   <>
-                    <T tone="fg2">AuCourant needs your permission to send these.</T>
+                    <T tone="fg2">AuCourant needs your permission to send weekly reports and budget alerts.</T>
                     <Button onPress={turnOn}>Turn on notifications</Button>
                   </>
                 )}
@@ -69,8 +72,8 @@ export function Notifications() {
               <SwitchRow label="Weekly report" sub="Last week's money in and out." checked={weeklyOn} onChange={(v) => setNotify({ notifyWeekly: v })} />
               <SwitchRow label="Budget alerts" sub="When a budget reaches 80% and when it is used up." checked={notifyPrefs.notifyBudgets} onChange={(v) => setNotify({ notifyBudgets: v })} />
               <SwitchRow
-                label="Payments waiting for a category"
-                sub="A reminder when payments have no category."
+                label="Payments that need a category"
+                sub="A reminder when payments are not in a category yet."
                 checked={notifyPrefs.notifyWaiting}
                 onChange={(v) => setNotify({ notifyWaiting: v })}
               />
@@ -78,10 +81,7 @@ export function Notifications() {
           </View>
 
           <View>
-            <SectionLabel>Weekly report</SectionLabel>
-            <Surface style={{ marginBottom: 16 }}>
-              <Row title="Past reports" trailing={<CaretRightIcon size={20} color={c.fg2} />} onPress={() => push({ name: 'past-reports' })} />
-            </Surface>
+            <SectionLabel>When the weekly report arrives</SectionLabel>
             <View
               style={[s.pickers, !weeklyOn && s.off]}
               pointerEvents={weeklyOn ? 'auto' : 'none'}
@@ -96,6 +96,9 @@ export function Notifications() {
                 Turn on Weekly report to choose when it arrives.
               </T>
             )}
+            <Surface style={{ marginTop: 16 }}>
+              <Row title="Past reports" trailing={<CaretRightIcon size={20} color={c.fg2} />} onPress={() => push({ name: 'past-reports' })} />
+            </Surface>
           </View>
         </View>
       </Body>

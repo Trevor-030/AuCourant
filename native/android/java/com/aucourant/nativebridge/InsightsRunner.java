@@ -52,7 +52,7 @@ final class InsightsRunner {
             boolean locked = db.dao().lock() != null;
             for (Notice n : due[0]) Notifier.post(context, n, locked);
         } catch (Throwable e) {
-            CrashLog.record("Notifications failed", e.toString());
+            CrashLog.record("Notifications failed", e.getClass().getSimpleName());
         }
     }
 

@@ -132,14 +132,16 @@ public class StoreModule extends ReactContextBaseJavaModule {
             LockEntity lock = dao().lock();
             String lockJson = lock == null ? "null" : "{\"type\":" + Json.write(lock.type) + ",\"fingerprint\":" + lock.fingerprint + "}";
             String result = "{\"lists\":" + lists + ",\"settings\":" + settings + ",\"lock\":" + lockJson + "}";
-            try {
-                // A report missed while the phone was off is sent now; InsightsRunner never throws, the catch is for the rest.
-                Context app = getReactApplicationContext().getApplicationContext();
-                InsightsRunner.weekly(app, false);
-                WeeklyAlarm.arm(app);
-            } catch (Throwable e) {
-                CrashLog.record("Weekly report failed", e.getClass().getSimpleName());
-            }
+            // A report missed while the phone was off is sent after load resolves; queued on WORKER so it never overlaps a save.
+            Context app = getReactApplicationContext().getApplicationContext();
+            runOnWorker(() -> {
+                try {
+                    InsightsRunner.weekly(app, false);
+                    WeeklyAlarm.arm(app);
+                } catch (Throwable e) {
+                    CrashLog.record("Weekly report failed", e.getClass().getSimpleName());
+                }
+            });
             return result;
         });
     }

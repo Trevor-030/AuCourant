@@ -101,7 +101,7 @@ public class NotifyModule extends ReactContextBaseJavaModule implements Activity
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getReactApplicationContext().startActivity(i);
         } catch (Throwable e) {
-            CrashLog.record("Settings screen did not open", e.toString());
+            CrashLog.record("Settings screen did not open", e.getClass().getSimpleName());
         }
     }
 

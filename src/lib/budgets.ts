@@ -95,3 +95,27 @@ export function parseAmount(text: string): number | null {
   const n = Number(s)
   return n > 0 ? n : null
 }
+
+/**
+ * A category merge: the source category's budget moves to the target when the target has none, and is
+ * dropped when the target already has one. The overall budget (categoryId null) is never touched.
+ */
+export function mergeBudgets(budgets: Budget[], fromId: string, toId: string): Budget[] {
+  const targetHasOne = budgets.some((b) => b.categoryId === toId)
+  return budgets.flatMap((b) => {
+    if (b.categoryId !== fromId) return [b]
+    return targetHasOne ? [] : [{ ...b, categoryId: toId }]
+  })
+}
+
+/**
+ * Sets the budget for a category (null = overall): one budget per category, so an existing one is changed and keeps
+ * its id; `newId` is used for a new one. Turning carry-over on records `monthOf(today)` as `carryFrom` (kept while it
+ * stays on); turning it off clears it.
+ */
+export function upsertBudget(budgets: Budget[], categoryId: string | null, amount: number, carryOver: boolean, today: string, newId: string): Budget[] {
+  const old = budgets.find((b) => b.categoryId === categoryId)
+  const carryFrom = carryOver ? (old?.carryOver && old.carryFrom ? old.carryFrom : monthOf(today)) : null
+  const next: Budget = { id: old?.id ?? newId, categoryId, amount, carryOver, carryFrom }
+  return old ? budgets.map((b) => (b === old ? next : b)) : [...budgets, next]
+}

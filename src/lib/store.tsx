@@ -65,6 +65,9 @@ export type Route =
   | { name: 'person'; id: string }
   | { name: 'category'; id: string }
   | { name: 'manage-categories' }
+  | { name: 'weekly-report'; week: string }
+  | { name: 'past-reports' }
+  | { name: 'notifications' }
 
 export type Service = {
   id: string

@@ -7,19 +7,19 @@ import { makeStyles, useTheme } from '../../theme'
 import { AppBar, Button, EmptyState, IconButton, Row, SectionTitle, Surface, T } from '../../ui/kit'
 import { CalendarBlankIcon, CaretLeftIcon, CaretRightIcon } from '../../ui/icons'
 import { Body } from '../../ui/layout'
-import { BudgetBar, OVERALL_NAME, budgetText } from './budget'
+import { BudgetBar, OVERALL_NAME, budgetSpoken } from './budget'
 
 /** "7 Dec to 13 Dec" */
 export const weekRange = (monday: string) => `${dayMonth(monday)} to ${dayMonth(addDays(monday, 6))}`
 
 /**
- * The change line under a total: `▲ GHS 120.00 (+23%)`, `▼ GHS 5.00 (−5%)`, `new`, or nothing when both weeks were 0.
+ * The change line under a total: `▲ GHS 120.00 (+23%)`, `▼ GHS 5.00 (−5%)`, `New this week`, or nothing when both weeks were 0.
  * Spending rises get no colour: the text is the secondary colour.
  */
 export function changeText(ch: Change): string | null {
   if (ch.pct === null) return null
-  if (ch.pct === 'new') return 'new'
-  if (ch.diff === 0) return 'No change'
+  if (ch.pct === 'new') return 'New this week'
+  if (ch.diff === 0) return 'No change from the week before'
   const pct = ch.pct > 0 ? `+${ch.pct}%` : ch.pct < 0 ? `−${Math.abs(ch.pct)}%` : '0%'
   return `${ch.diff > 0 ? '▲' : '▼'} ${money(Math.abs(ch.diff))} (${pct})`
 }
@@ -87,6 +87,9 @@ export function WeeklyReportScreen({ week }: { week: string }) {
           </T>
           <IconButton label="Later week" icon={CaretRightIcon} onPress={() => go(newer)} disabled={!newer} tipAlign="end" />
         </View>
+        <T v="sec" tone="fg2" style={s.caption}>
+          Changes are against the week before.
+        </T>
 
         {count === 0 ? (
           <T tone="fg2" style={s.none}>
@@ -102,7 +105,7 @@ export function WeeklyReportScreen({ week }: { week: string }) {
 
             {r.top.length > 0 && (
               <View>
-                <SectionTitle>Top categories</SectionTitle>
+                <SectionTitle>Top categories by money out</SectionTitle>
                 <Surface divided>
                   {r.top.map((t) => {
                     const text = changeText(t.change)
@@ -138,7 +141,7 @@ export function WeeklyReportScreen({ week }: { week: string }) {
                   {r.budgets.map(({ budget, state }) => {
                     const name = budget.categoryId ? categoryName(budget.categoryId) : OVERALL_NAME
                     return (
-                      <View key={budget.id} accessible accessibilityLabel={`${name}: ${budgetText(state)}`}>
+                      <View key={budget.id} accessible accessibilityLabel={budgetSpoken(name, state)}>
                         <BudgetBar name={name} state={state} grouped />
                       </View>
                     )
@@ -167,7 +170,7 @@ export function WeeklyReportScreen({ week }: { week: string }) {
                 <View style={s.waiting}>
                   <T style={{ flex: 1 }}>{`${plural(r.waiting, 'payment')} ${r.waiting === 1 ? 'needs' : 'need'} a category`}</T>
                   <Button variant="secondary" onPress={sortThem}>
-                    Sort them
+                    Categorise now
                   </Button>
                 </View>
               </Surface>
@@ -217,6 +220,7 @@ const useStyles = makeStyles(() => ({
   range: { flex: 1, textAlign: 'center' },
   past: { alignSelf: 'flex-start', marginTop: 16, marginLeft: -12 },
   none: { textAlign: 'center', paddingVertical: 32 },
+  caption: { marginBottom: 16, marginTop: -8 },
   total: { paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
   between: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
   right: { alignItems: 'flex-end' },

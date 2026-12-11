@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { useApp } from '../../lib/store'
 import { budgetState, parseAmount, suggestedAmount, type BudgetState } from '../../lib/budgets'
 import { money, plural } from '../../lib/format'
-import { askNotifications } from '../../lib/notify-permission'
+import { NOTIFY_OFF_TEXT, askNotifications, notifyOffAction } from '../../lib/notify-permission'
 import { NotifyNative } from '../../native/notify'
 import { RADIUS, makeStyles, useTheme } from '../../theme'
 import { Button, SwitchRow, T, TextField } from '../../ui/kit'
@@ -21,11 +21,18 @@ export function budgetText(state: BudgetState): string {
   return `${money(state.spent)} of ${money(state.limit)} · ${over ? `${money(-state.left)} over` : `${money(state.left)} left`} · ${plural(state.daysLeft, 'day')} to go`
 }
 
+/** The same figures for a screen reader: commas instead of dots, and the budget's name first. */
+export function budgetSpoken(label: string, state: BudgetState, thisMonth?: boolean): string {
+  const left = state.left < 0 ? `${money(-state.left)} over` : `${money(state.left)} left`
+  return `${label}: ${thisMonth ? 'This month, ' : ''}${money(state.spent)} of ${money(state.limit)}, ${left}, ${plural(state.daysLeft, 'day')} to go`
+}
+
 /**
  * `grouped`: inside a row that is already one accessible button, so the bar adds no focus stop of its own.
+ * `label`: the spoken name when the bar draws none (the name is on the row above).
  * `thisMonth`: the screen shows another period, so the spoken label says these figures are for this month.
  */
-export function BudgetBar({ name, state, grouped, thisMonth }: { name?: string; state: BudgetState; grouped?: boolean; thisMonth?: boolean }) {
+export function BudgetBar({ name, label, state, grouped, thisMonth }: { name?: string; label?: string; state: BudgetState; grouped?: boolean; thisMonth?: boolean }) {
   const s = useStyles()
   const { c } = useTheme()
   const over = state.left < 0
@@ -36,7 +43,7 @@ export function BudgetBar({ name, state, grouped, thisMonth }: { name?: string; 
     <View
       accessible={!grouped}
       accessibilityRole={grouped ? undefined : 'progressbar'}
-      accessibilityLabel={grouped ? undefined : `${name ? name + ': ' : ''}${thisMonth ? 'This month, ' : ''}${text}`}
+      accessibilityLabel={grouped ? undefined : budgetSpoken(label ?? name ?? 'Budget', state, thisMonth)}
       accessibilityValue={grouped ? undefined : { min: 0, max: 100, now }}
       style={s.bar}
     >
@@ -61,7 +68,7 @@ export function BudgetBar({ name, state, grouped, thisMonth }: { name?: string; 
  */
 export function BudgetSheet({ open, categoryId, onClose }: { open: boolean; categoryId: string | null; onClose: () => void }) {
   const s = useStyles()
-  const { budgets, setBudget, removeBudget, categoryName, pTxs, refunds, today, dataSource, setNotify, notifyPrefs } = useApp()
+  const { budgets, setBudget, removeBudget, categoryName, pTxs, refunds, today, dataSource, setNotify, notifyPrefs, notify } = useApp()
   const existing = budgets.find((b) => b.categoryId === categoryId)
   const [text, setText] = useState('')
   const [carry, setCarry] = useState(false)
@@ -92,25 +99,36 @@ export function BudgetSheet({ open, categoryId, onClose }: { open: boolean; cate
     setAsking(false)
     const granted = await askNotifications()
     if (granted && notifyPrefs.pNotifyCard === 'new') setNotify({ pNotifyCard: 'done' })
+    if (!granted) notify(NOTIFY_OFF_TEXT, notifyOffAction)
   }
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={`Budget for ${name}`}>
+      <Sheet open={open} onClose={onClose} title={categoryId ? `Budget for ${name}` : `${name} budget`}>
         <TextField
           label="Amount each month (GHS)"
           value={text}
           onChange={setText}
           error={invalid ? 'Enter an amount above 0, with up to 2 decimals.' : null}
-          helper={suggestion !== null ? `About ${money(suggestion)} a month lately` : 'It starts again on the 1st of each month.'}
+          helper={`${suggestion !== null ? `About ${money(suggestion)} a month lately. ` : ''}${categoryId ? '' : 'Counts money out and fees.'}`.trim() || undefined}
           keyboardType="decimal-pad"
           placeholder={suggestion !== null ? String(suggestion) : undefined}
           autoComplete="off"
           returnKeyType="done"
           onSubmitEditing={save}
         />
+        {suggestion !== null && String(suggestion) !== text && (
+          <Button variant="text" style={s.useSuggestion} onPress={() => setText(String(suggestion))}>
+            {`Use ${money(suggestion)}`}
+          </Button>
+        )}
         <View style={s.switchBox}>
-          <SwitchRow checked={carry} onChange={setCarry} label="Carry unused money to next month" sub="What you don't spend this month is added to next month's budget." />
+          <SwitchRow
+            checked={carry}
+            onChange={setCarry}
+            label="Carry unused money to next month"
+            sub="What you don't spend this month is added to next month's budget. Your budget starts again on the 1st of each month."
+          />
         </View>
         <Button full style={[s.save, amount === null && s.disabled]} disabled={amount === null} onPress={save}>
           Save
@@ -118,8 +136,9 @@ export function BudgetSheet({ open, categoryId, onClose }: { open: boolean; cate
         {existing && (
           <Button
             variant="text"
+            tone="error"
             full
-            style={s.remove}
+            style={s.removeBudget}
             onPress={() => {
               removeBudget(existing.id)
               onClose()
@@ -130,9 +149,9 @@ export function BudgetSheet({ open, categoryId, onClose }: { open: boolean; cate
         )}
       </Sheet>
       <Sheet open={asking} onClose={() => setAsking(false)} title="Budget alerts">
-        <T tone="fg2">AuCourant can tell you when a budget is nearly used up.</T>
+        <T tone="fg2">AuCourant can tell you when a budget reaches 80% and when it is used up.</T>
         <Button full style={s.save} onPress={askNow}>
-          Continue
+          Turn on alerts
         </Button>
         <Button variant="text" full style={s.remove} onPress={() => setAsking(false)}>
           Not now
@@ -149,5 +168,7 @@ const useStyles = makeStyles((c) => ({
   switchBox: { marginTop: 8, marginHorizontal: -16 },
   save: { marginTop: 16 },
   remove: { marginTop: 8 },
+  removeBudget: { marginTop: 16 },
+  useSuggestion: { alignSelf: 'flex-start' },
   disabled: { opacity: 0.5 },
 }))

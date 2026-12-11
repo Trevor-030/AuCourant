@@ -156,6 +156,26 @@ check('monthOf', B.monthOf('2026-12-31'), '2026-12')
 check('monthRange', B.monthRange('2026-12'), { from: '2026-12-01', to: '2026-12-31' })
 check('monthRange leap', B.monthRange('2028-02'), { from: '2028-02-01', to: '2028-02-29' })
 
+// ---- merging and setting budgets ---------------------------------------------------------
+{
+  const bud = (id, categoryId, amount = 100, carryOver = false, carryFrom = null) => ({ id, categoryId, amount, carryOver, carryFrom })
+  check('merge: only source moves', B.mergeBudgets([bud('b1', 'a')], 'a', 'b'), [bud('b1', 'b')])
+  check('merge: both, source dropped', B.mergeBudgets([bud('b1', 'a', 50), bud('b2', 'b', 70)], 'a', 'b'), [bud('b2', 'b', 70)])
+  check('merge: only target kept', B.mergeBudgets([bud('b2', 'b')], 'a', 'b'), [bud('b2', 'b')])
+  check('merge: others untouched', B.mergeBudgets([bud('b0', null), bud('b3', 'c')], 'a', 'b'), [bud('b0', null), bud('b3', 'c')])
+  check('merge: overall budget is not a category', B.mergeBudgets([bud('b0', null)], 'a', 'b'), [bud('b0', null)])
+  const once = B.upsertBudget([], 'food', 300, false, '2026-12-10', 'b1')
+  check('upsert: new', once, [bud('b1', 'food', 300)])
+  const twice = B.upsertBudget(once, 'food', 450, false, '2026-12-10', 'b2')
+  check('upsert twice: one budget, same id', twice, [bud('b1', 'food', 450)])
+  const on = B.upsertBudget(twice, 'food', 450, true, '2026-12-10', 'b3')
+  check('upsert: carry on sets carryFrom', on, [bud('b1', 'food', 450, true, '2026-12')])
+  const keep = B.upsertBudget(on, 'food', 500, true, '2027-01-05', 'b4')
+  check('upsert: carry stays on keeps carryFrom', keep, [bud('b1', 'food', 500, true, '2026-12')])
+  check('upsert: carry off clears carryFrom', B.upsertBudget(keep, 'food', 500, false, '2027-01-05', 'b5'), [bud('b1', 'food', 500, false, null)])
+  check('upsert: overall is its own', B.upsertBudget(once, null, 900, false, '2026-12-10', 'b6'), [bud('b1', 'food', 300), bud('b6', null, 900)])
+}
+
 for (const [text, want] of [['0', null], ['', null], ['abc', null], ['-5', null], ['1.234', null], ['1,200.50', 1200.5], ['25', 25], ['0.5', 0.5], ['  40 ', 40]])
   check('parseAmount ' + JSON.stringify(text), B.parseAmount(text), want)
 

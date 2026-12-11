@@ -1,21 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { useApp } from '../../lib/store'
+import { budgetState } from '../../lib/budgets'
 import { totalsOf } from '../../lib/personal'
 import { money, plural } from '../../lib/format'
 import { makeStyles, useTheme } from '../../theme'
 import { AppBar, Button, Divided, EmptyState, IconButton, Row, SectionLabel, SkeletonRows, Surface, T, TextField } from '../../ui/kit'
-import { CaretDownIcon, CaretUpIcon, EyeIcon, EyeSlashIcon, GearSixIcon, GitMergeIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '../../ui/icons'
+import { CaretDownIcon, CaretRightIcon, CaretUpIcon, EyeIcon, EyeSlashIcon, GearSixIcon, GitMergeIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '../../ui/icons'
 import { Body } from '../../ui/layout'
 import { Sheet } from '../../ui/overlays'
+import { BudgetBar, BudgetSheet, OVERALL_NAME } from './budget'
 import { PDayHeader, PTxRow, PeriodSheet, pByDay } from './shared'
 
 /** Categories tab: each category with its total in the period. */
 export function Categories() {
   const s = useStyles()
   const { c } = useTheme()
-  const { demo, period, periodId, pTxsIn, categories, push, setTab, setPFilters, refunds } = useApp()
+  const { demo, period, periodId, pTxsIn, categories, push, setTab, setPFilters, refunds, budgets, pTxs, today } = useApp()
   const [picker, setPicker] = useState(false)
+  /** The budget sheet: a category id, 'all' for the overall budget, or closed. */
+  const [budgetFor, setBudgetFor] = useState<string | 'all' | null>(null)
+  const overall = budgets.find((b) => b.categoryId === null)
+  const stateOf = (b: (typeof budgets)[number]) => budgetState(b, pTxs, refunds, today)
   const list = pTxsIn(periodId)
   const uncategorised = list.filter((t) => !t.categoryId)
   const rows = categories
@@ -44,6 +50,20 @@ export function Categories() {
           </Surface>
         ) : (
           <View style={{ gap: 24 }}>
+            <Surface>
+              <Row
+                title={OVERALL_NAME}
+                titleWeight="medium"
+                sub={overall ? undefined : 'Set a monthly budget'}
+                trailing={<CaretRightIcon size={20} color={c.fg2} />}
+                onPress={() => setBudgetFor('all')}
+              />
+              {overall && (
+                <View style={s.barBox}>
+                  <BudgetBar state={stateOf(overall)} />
+                </View>
+              )}
+            </Surface>
             {uncategorised.length > 0 && (
               <Surface>
                 <Row
@@ -61,31 +81,45 @@ export function Categories() {
             )}
             <Surface>
               <Divided>
-                {rows.map(({ cat, tot }) => (
-                  <Row
-                    key={cat.id}
-                    title={cat.name}
-                    sub={tot.count ? plural(tot.count, 'payment') : 'Nothing in this period'}
-                    end={tot.moneyOut > 0 || tot.moneyIn === 0 ? money(tot.moneyOut) : `+${money(tot.moneyIn)}`}
-                    endTone={tot.count ? (tot.moneyOut > 0 || tot.moneyIn === 0 ? 'fg' : 'accent') : 'fg3'}
-                    onPress={() => push({ name: 'category', id: cat.id })}
-                  />
-                ))}
+                {rows.map(({ cat, tot }) => {
+                  const budget = budgets.find((b) => b.categoryId === cat.id)
+                  return (
+                    <View key={cat.id}>
+                      <Row
+                        title={cat.name}
+                        sub={tot.count ? plural(tot.count, 'payment') : 'Nothing in this period'}
+                        end={tot.moneyOut > 0 || tot.moneyIn === 0 ? money(tot.moneyOut) : `+${money(tot.moneyIn)}`}
+                        endTone={tot.count ? (tot.moneyOut > 0 || tot.moneyIn === 0 ? 'fg' : 'accent') : 'fg3'}
+                        onPress={() => push({ name: 'category', id: cat.id })}
+                      />
+                      {budget && (
+                        <View style={s.barBox}>
+                          <BudgetBar state={stateOf(budget)} />
+                        </View>
+                      )}
+                    </View>
+                  )
+                })}
               </Divided>
             </Surface>
           </View>
         )}
       </Body>
       <PeriodSheet open={picker} onClose={() => setPicker(false)} />
+      <BudgetSheet open={budgetFor !== null} categoryId={budgetFor === 'all' ? null : budgetFor} onClose={() => setBudgetFor(null)} />
     </>
   )
 }
 
 /** One category's payments in the period. */
 export function CategoryDetail({ id }: { id: string }) {
-  const { allCategories, period, periodId, pTxsIn, back, push, refunds } = useApp()
-  const cat = allCategories.find((c) => c.id === id)
+  const { allCategories, period, periodId, pTxsIn, back, push, refunds, budgets, pTxs, today } = useApp()
+  const s = useStyles()
+  const { c } = useTheme()
+  const cat = allCategories.find((x) => x.id === id)
   const [picker, setPicker] = useState(false)
+  const [budgetOpen, setBudgetOpen] = useState(false)
+  const budget = budgets.find((b) => b.categoryId === id)
   if (!cat) {
     return (
       <>
@@ -112,6 +146,19 @@ export function CategoryDetail({ id }: { id: string }) {
           {tot.moneyOut ? 'Money out' : 'Money in'} · {plural(tot.count, 'payment')}
           {tot.moneyOut && tot.moneyIn ? ` · +${money(tot.moneyIn)} in` : ''}
         </T>
+        <Surface style={{ marginTop: 16 }}>
+          <Row
+            title={budget ? 'Monthly budget' : 'Set a budget'}
+            sub={budget ? undefined : `A monthly limit for ${cat.name}`}
+            trailing={<CaretRightIcon size={20} color={c.fg2} />}
+            onPress={() => setBudgetOpen(true)}
+          />
+          {budget && (
+            <View style={s.barBox}>
+              <BudgetBar state={budgetState(budget, pTxs, refunds, today)} />
+            </View>
+          )}
+        </Surface>
         {list.length === 0 ? (
           <Surface style={{ marginTop: 16 }}>
             <EmptyState icon={TagIcon} title={`Nothing in ${cat.name}`} body="Payments in this category for the period show up here." action="Choose another period" onAction={() => setPicker(true)} />
@@ -132,6 +179,7 @@ export function CategoryDetail({ id }: { id: string }) {
         )}
       </Body>
       <PeriodSheet open={picker} onClose={() => setPicker(false)} />
+      <BudgetSheet open={budgetOpen} categoryId={id} onClose={() => setBudgetOpen(false)} />
     </>
   )
 }
@@ -240,7 +288,8 @@ export function ManageCategories() {
 
 /** Where a category's payments and rules go when it is merged. Built-in categories are never merged away. */
 function MergeCategorySheet({ fromId, onClose }: { fromId: string | null; onClose: () => void }) {
-  const { allCategories, categoryName, mergeCategory } = useApp()
+  const { allCategories, categoryName, mergeCategory, budgets } = useApp()
+  const fromHasBudget = budgets.some((b) => b.categoryId === fromId)
   const targets = allCategories.filter((c) => c.id !== fromId)
   return (
     <Sheet open={fromId !== null} onClose={onClose} title={fromId ? `Merge ${categoryName(fromId)} into` : 'Merge into'}>
@@ -252,6 +301,7 @@ function MergeCategorySheet({ fromId, onClose }: { fromId: string | null; onClos
           <Row
             key={c.id}
             title={c.name}
+            sub={fromHasBudget && fromId && budgets.some((b) => b.categoryId === c.id) ? `The budget on ${categoryName(fromId)} will be dropped.` : undefined}
             onPress={() => {
               if (fromId) mergeCategory(fromId, c.id)
               onClose()
@@ -300,5 +350,6 @@ function NameSheet({
 
 const useStyles = makeStyles(() => ({
   period: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  barBox: { paddingHorizontal: 16, paddingBottom: 14 },
   manageRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 16, paddingRight: 4 },
 }))

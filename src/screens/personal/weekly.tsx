@@ -87,9 +87,6 @@ export function WeeklyReportScreen({ week }: { week: string }) {
           </T>
           <IconButton label="Later week" icon={CaretRightIcon} onPress={() => go(newer)} disabled={!newer} tipAlign="end" />
         </View>
-        <T v="sec" tone="fg2" style={s.caption}>
-          Changes are against the week before.
-        </T>
 
         {count === 0 ? (
           <T tone="fg2" style={s.none}>
@@ -97,6 +94,9 @@ export function WeeklyReportScreen({ week }: { week: string }) {
           </T>
         ) : (
           <View style={{ gap: 24 }}>
+            <T v="sec" tone="fg2">
+              Changes are against the week before.
+            </T>
             <Surface divided>
               <TotalRow title="Money in" amount={r.moneyIn} ch={r.inChange} />
               <TotalRow title="Money out" amount={r.moneyOut} ch={r.outChange} />
@@ -220,7 +220,6 @@ const useStyles = makeStyles(() => ({
   range: { flex: 1, textAlign: 'center' },
   past: { alignSelf: 'flex-start', marginTop: 16, marginLeft: -12 },
   none: { textAlign: 'center', paddingVertical: 32 },
-  caption: { marginBottom: 16, marginTop: -8 },
   total: { paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
   between: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
   right: { alignItems: 'flex-end' },

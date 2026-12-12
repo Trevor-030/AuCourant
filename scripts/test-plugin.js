@@ -4,7 +4,9 @@
  * send anything anywhere. Development builds keep it to load JavaScript from the computer.
  */
 const path = require('path')
-const { withoutInternet, withInsightsManifest } = require(path.join(__dirname, '..', 'plugins', 'with-aucourant-native.js'))
+const fs = require('fs')
+const os = require('os')
+const { withoutInternet, withInsightsManifest, copyResources } = require(path.join(__dirname, '..', 'plugins', 'with-aucourant-native.js'))
 
 let passed = 0
 const failures = []
@@ -49,6 +51,15 @@ check(
 const again = withInsightsManifest(ins)
 check('insights twice adds nothing', [again.manifest['uses-permission'].filter((p) => p.$['android:name'] === BOOT).length, again.manifest.application[0].receiver.length], [1, 1])
 check('internet still removed with insights', internet(withoutInternet(again)).map((p) => p.$['tools:node']), ['remove'])
+
+// The notification's small icon is copied into res/drawable on prebuild, white on transparent.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aucourant-plugin-'))
+copyResources(path.join(__dirname, '..'), tmp)
+const iconFile = path.join(tmp, 'res', 'drawable', 'ic_stat_aucourant.xml')
+check('notification icon written', fs.existsSync(iconFile), true)
+const iconXml = fs.existsSync(iconFile) ? fs.readFileSync(iconFile, 'utf8') : ''
+check('notification icon is a white vector', [iconXml.includes('<vector'), iconXml.includes('#FFFFFFFF'), /#FF(?!FFFF)/.test(iconXml.replace(/#FFFFFFFF/g, ''))], [true, true, false])
+fs.rmSync(tmp, { recursive: true, force: true })
 
 console.log(`${passed} passed, ${failures.length} failed`)
 for (const f of failures) console.log('FAIL ' + f)

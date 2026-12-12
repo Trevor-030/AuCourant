@@ -29,6 +29,7 @@ public final class InsightsCheck {
         budgetNotices();
         waitingNotices();
         weeklyNotices();
+        clockGap();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -325,6 +326,20 @@ public final class InsightsCheck {
         in.minutesNow = 9 * 60;
         in.budgetsOn = false;
         eq("budgets off: no budget sentence", "Last week: GHS 640.00 out (+23%), GHS 900.00 in.", Notices.weeklyDue(in).text);
+    }
+
+    private static void clockGap() {
+        long h = 3600_000L;
+        long t = 1_700_000_000_000L;
+        eq("no stamped message: no gap", null, ClockGap.gapMs(new long[] {t}, new long[] {0}));
+        eq("correct clock", 0.0, ClockGap.gapMs(new long[] {t, t + h}, new long[] {t, t + h}));
+        eq("one delayed message, clock correct", 0.0,
+                ClockGap.gapMs(new long[] {t + 5 * h, t + 4 * h, t + 3 * h}, new long[] {t + 5 * h - 30 * h, t + 4 * h, t + 3 * h}));
+        eq("wrong clock shifts all messages", (double) (2 * h),
+                ClockGap.gapMs(new long[] {t + 3 * h, t + 2 * h, t + h}, new long[] {t + h, t, t - h}));
+        eq("only the newest five count", 0.0,
+                ClockGap.gapMs(new long[] {t + 6 * h, t + 5 * h, t + 4 * h, t + 3 * h, t + 2 * h, t},
+                        new long[] {t + 6 * h - h, t + 5 * h - h, t + 4 * h - h, t + 3 * h, t + 2 * h - h, t}));
     }
 
     private static void eq(String name, Object want, Object got) {

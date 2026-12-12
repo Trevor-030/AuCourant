@@ -25,7 +25,7 @@ public class NotifyModule extends ReactContextBaseJavaModule implements Activity
     private static final String ASKED = "asked";
 
     /** The latest target from a tap while the app was already running, until taken. */
-    private String pending;
+    private volatile String pending;
 
     NotifyModule(ReactApplicationContext context) {
         super(context);
@@ -88,7 +88,9 @@ public class NotifyModule extends ReactContextBaseJavaModule implements Activity
         String t = pending;
         pending = null;
         Activity a = getCurrentActivity();
-        if (a != null && a.getIntent() != null) {
+        // A relaunch from recents redelivers the old intent with its extra: that is not a tap.
+        boolean fromHistory = a != null && a.getIntent() != null && (a.getIntent().getFlags() & android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if (a != null && a.getIntent() != null && !fromHistory) {
             String fromIntent = a.getIntent().getStringExtra(Notifier.TARGET_EXTRA);
             if (fromIntent != null) {
                 a.getIntent().removeExtra(Notifier.TARGET_EXTRA);

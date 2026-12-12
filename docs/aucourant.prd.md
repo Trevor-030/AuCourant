@@ -187,7 +187,7 @@ A second, smaller audience exists: individuals who want to understand their own 
 
 ## 12. Budgets, weekly report and notifications (Personal)
 
-> Added December 2026. Design: `docs/superpowers/specs/2026-12-10-personal-budgets-design.md`. Engineering detail: `architecture-personal.md`. Personal only, with real messages: Church, Organisation and sample data show no budgets and post nothing.
+> Added December 2026. Design: `docs/superpowers/specs/2026-12-10-personal-budgets-design.md`. Engineering detail: `architecture-personal.md`. Personal only: Church and Organisation have no budgets. Sample data shows budgets on screen but saves nothing and posts nothing; only real messages are saved and notified.
 
 **What the user gets:**
 1. **Budgets by the month,** on any category and one for all spending. The Categories screens show how much is used and left. Unused money can carry over to the next month if the user turns that on (off by default). Home shows the budgets closest to their limit.

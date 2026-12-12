@@ -88,7 +88,7 @@ Navigation is four tabs: **Home, Transactions, Categories, Export.** Settings is
 - **No new permissions.** The contacts permission is **not** requested. Names come from the SMS and the user can type a nickname. This keeps "SMS only, no internet" as the trust message.
 - **Privacy:** personal money is more private than a church's. Same rules: no network, no cloud, backups off, lock optional but suggested at setup, recovery code as before. Same lock as church: the user chooses a 4-digit PIN, 6-digit PIN or password, with optional fingerprint and a recovery code. Users set the lock up themselves, and setup can be done later. No database encryption in version 1 (founder decision, same as church).
 - **No balance on Home.** Home shows totals only. The balance written in each SMS is still stored and appears only under *More details* on a payment, as the balance after that payment. The app never calculates a balance itself.
-- **No budgets, no fee warnings, no line charts in version 1.** The data supports them (fees and category totals are stored), so they can be added without changing the database.
+- **No fee warnings or line charts in version 1.** Budgets, the weekly report and notifications were added in December 2026: see "Budgets, weekly report and notifications" below.
 - **Other networks:** many personal users are on Telecel or AirtelTigo. Telecel Cash received money is read (sender `T-CASH`, from a real sample, 2026-11-24); other Telecel messages go to *Not read*, and AirtelTigo is not read until its sender and samples are known.
 - **Parser is the one-way door again.** Directions and categories all depend on reading each type correctly. Wrong type means wrong direction and wrong totals, so the raw SMS stays next to every parsed field.
 
@@ -140,7 +140,7 @@ Decision rule: if most fail, add one parser class per network before promising P
 - **Easier to look through** means full-text search plus filters (in, out, category, person).
 - **Categories by simple rules, learned only when the user confirms.** No machine learning.
 - **No contacts permission.** Nicknames are typed by the user.
-- **No budgets, fee warnings or line charts in version 1.** Fees and category totals are shown from day one.
+- **No fee warnings or line charts in version 1.** Fees and category totals are shown from day one. Budgets came later (December 2026).
 - Church groups and codes are kept when switching use type.
 
 ## Open questions
@@ -189,3 +189,27 @@ Design: `docs/superpowers/specs/2026-11-24-personal-merge-design.md`. Rules in `
 - **People:** *Merge with another person* on a person's page moves the other person's payments, rules and nickname here; you choose which name to keep. The merge is saved (`person_merge`) and the Java scan follows it (`sorting/PersonMerges.java`), so new messages from the merged number land here too, even with the app closed. *Separate* on the same page undoes it at any time; rules stay with the kept person.
 - **Categories:** *Merge into* in Manage categories moves a category's payments and rules into another and removes it. Built-in categories can receive a merge but cannot be merged away. Undo only from the message right after.
 - **Refunds:** a payment's `refundOf` points at the payment it gives back. The scan sets it on a reversal; *This is a refund of…* sets it on any other money in. A refund never counts as money in; the payment it gives back counts only what was not returned, never below zero, even when the refund falls in a later period. Fees still count. Payments saved before this change are not linked: Erase all and scan again.
+
+## Budgets, weekly report and notifications (built December 2026)
+
+Design: `docs/superpowers/specs/2026-12-10-personal-budgets-design.md`. Built and checked with `npm run test:*`; not yet run on a phone (see `architecture.md`, Missing pieces). Personal with real messages only: Church, Organisation, sample data and the developer flows post nothing and show no budget screens.
+
+**Budgets.** A saved list (kind `budget`): `{ id, categoryId | null, amount, carryOver, carryFrom }`. `categoryId: null` is the overall budget. Months run from the 1st to the last day. A category budget counts the category's money out as `totalsOf` does (refunds reduce it, fees are not part of it). The overall budget counts all money out plus fees. With carry-over on, a month's limit is the amount plus what was left last month (never below 0), compounding from the `carryFrom` month. Merging categories moves the budget to the target only if the target has none. Maths: `src/lib/budgets.ts`. Screens: `src/screens/personal/budget.tsx` (sheet and bar), the Categories screens and Home.
+
+**Weekly report.** Monday to Sunday, as `periods.ts`. Change against the week before is the money difference and `Math.round(diff * 100 / last)` percent; last week 0 and this week not 0 reads *new*; both 0 shows no change line. Only the fact that a report was sent is stored; the screen recomputes from current data, so later category fixes show. Maths: `src/lib/weekly.ts`. Screens: `src/screens/personal/weekly.tsx` (one week, and Past reports), the Last week card on Home.
+
+**Java twin.** The notices are decided in Java so they work with the app closed: `native/android/java/com/aucourant/insights/` (`Budgets`, `Weekly`, `Notices`, `Notice`, `Days`, `Cedis`) has no Android imports, like `parser/` and `sorting/`. The budget and weekly maths therefore exists twice. `npm run test:insights` runs the TypeScript checks and then runs the Java over the same inputs and the sample data, comparing to 2 decimals; `npm run test:parser` also runs `InsightsCheck`.
+
+**Posting.** `nativebridge/InsightsRunner` reads Room and decides what is due; `Notifier` posts it with Android's own API on two channels, *Reports* and *Budget alerts* (budgets and waiting). Nothing new is installed from npm. With the app lock on, a notice is private on the lock screen with the short public text. A tap opens the app on its target (the week, the category, or the waiting payments), after the lock if there is one. `NotifyModule` and `src/native/notify.ts` are the bridge (permission status, settings screen, tap target). Notification permission (`POST_NOTIFICATIONS`, Android 13 and up) is asked from a one-time card on Home after the first real scan, and again when the first budget is set. If it is refused, budgets and reports still work on screen and Settings says what is off.
+
+**When it runs.** After every save of payments, budgets or categories, from the screens' save queue and from the receiver with the app closed. The weekly check runs after the screens load, on the alarm, and on boot, time change, time zone change and app update.
+
+**Alarm.** `WeeklyAlarm` sets one inexact alarm (`setAndAllowWhileIdle`, no exact-alarm permission) for the next report time, default Monday 8:00. `InsightsReceiver` handles it and the system broadcasts (`BOOT_COMPLETED`, `TIME_SET`, `TIMEZONE_CHANGED`, `MY_PACKAGE_REPLACED`), posts the report if it was not sent, and sets the next alarm. A report missed while the phone was off is sent at the next chance; if several were missed, only the latest. The store re-arms the alarm when the day or time changes. The config plugin declares the receiver and `RECEIVE_BOOT_COMPLETED`; `POST_NOTIFICATIONS` is in `app.json`. There is still no `INTERNET` in installed builds.
+
+**Sent log (no repeats).** Kind `notice_sent`, written by Java only. Keys: `week:<Monday ISO>`, `budget:<id>:<YYYY-MM>:<amount>:80` and `:100`, and `waiting`. A notice posts only when its key is absent, and the key is written in the same transaction as the check, so clock changes, restarts and rescans do not repeat it. The amount is part of the key, so a budget whose amount is edited can alert again. Keys are written even when notification permission is missing, so allowing it later does not release a burst of old alerts. Erase all clears the log; a rescan does not.
+
+**No alerts about old history.** The first scan, and the rescan after Erase all, write the keys that are due without posting anything. After that, a budget alert is sent only when the payment that crosses the line is dated within the last 48 hours of the phone's time.
+
+**Payment dates and the phone clock.** A payment's date is the network's sent time (`Telephony.Sms.DATE_SENT`) when it is above 0, otherwise Android's received time (`Model.Sms.when()`). This applies to Church and Organisation payments too. `sms.date` still means the received time, so the inbox filter, the receiver's look-back and the scanner's newest-message mark are unchanged. The scanner saves the setting `clockGapMs` (phone time minus network time for the newest message); Home warns when it is over 24 hours either way, with an *Open date settings* button. "Today" stays the phone's date. Payments saved before this keep their dates until Erase all and a rescan.
+
+**Problem reports.** The notification code records only the error class in a report, never text from a payment.

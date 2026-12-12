@@ -1,5 +1,6 @@
 package com.aucourant.store;
 
+import com.aucourant.insights.ClockGap;
 import com.aucourant.sorting.Categoriser;
 import com.aucourant.sorting.ChurchSorter;
 import com.aucourant.sorting.Json;
@@ -175,17 +176,21 @@ public final class Scanner {
         long newest = first ? 0 : (long) number(setting(dao, "newestSms"));
         for (Row r : fresh) seenRows.add(new RecordEntity(Kinds.SEEN, r.sms.id, 0, "true"));
         for (Row r : rows) newest = Math.max(newest, r.sms.date);
-        // How far the phone's clock is from the network's: phone time minus network time of the newest message that has one.
-        Row stamped = null;
-        for (Row r : rows) if (r.sms.sent > 0 && (stamped == null || r.sms.date > stamped.sms.date)) stamped = r;
+        // How far the phone's clock is from the network's: the smallest gap over the newest stamped messages, so one late delivery does not count.
+        long[] dates = new long[rows.size()];
+        long[] sents = new long[rows.size()];
+        for (int i = 0; i < dates.length; i++) {
+            dates[i] = rows.get(i).sms.date;
+            sents[i] = rows.get(i).sms.sent;
+        }
+        Double clockGap = ClockGap.gapMs(dates, sents);
         dao.upsert(seenRows);
         List<RecordEntity> settings = new ArrayList<>();
         settings.add(new RecordEntity(Kinds.SETTINGS, "dataSource", 0, Json.write("messages")));
         settings.add(new RecordEntity(Kinds.SETTINGS, "newestSms", 0, Json.write((double) newest)));
-        if (stamped != null) {
-            double gap = (double) (stamped.sms.date - stamped.sms.sent);
-            out.put("clockGapMs", gap);
-            settings.add(new RecordEntity(Kinds.SETTINGS, "clockGapMs", 0, Json.write(gap)));
+        if (clockGap != null) {
+            out.put("clockGapMs", clockGap);
+            settings.add(new RecordEntity(Kinds.SETTINGS, "clockGapMs", 0, Json.write(clockGap)));
         }
         dao.upsert(settings);
         out.put("newestSms", (double) newest);

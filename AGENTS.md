@@ -24,9 +24,9 @@ src/theme/                   colour and type tokens (Midnight Emerald Gold, dark
                              xlsx.ts: Excel files, no library (pure); crash.ts: an error as text (pure)
 src/native/                  typed bridge to the Java modules; store.ts is StoreModule (load, save, scan, lock);
                              crash.ts records errors and is imported first in index.ts
-native/android/java/...      Java sources: CrashLog, CrashModule, CrashProvider, ExportModule, FingerprintModule, InsightsReceiver, InsightsRunner,
-                             LockModule, Notifier, NotifyModule, SmsModule, SmsReceiver, StoreModule, WeeklyAlarm
-                             (nativebridge/), MTN and Telecel parser registries (parser/), sorter (sorting/), wrong-try wait (lock/),
+native/android/java/...      Java sources. nativebridge/: CrashLog, CrashModule, CrashProvider, ExportModule, FingerprintModule, InsightsReceiver,
+                             InsightsRunner, LockModule, Notifier, NotifyModule, SmsModule, SmsReceiver, StoreModule, WeeklyAlarm.
+                             Also MTN and Telecel parser registries (parser/), sorter (sorting/), wrong-try wait (lock/),
                              problem report text (crash/), budget, weekly and notice maths (insights/), Room storage (store/).
                              parser/, sorting/, lock/, crash/ and insights/ have no Android imports
 native/android/test/...      plain-JDK checks (no Android, no JUnit): ParserCheck, SortCheck, LockCheck, CrashCheck, InsightsCheck; ParseDump and SortDump for the inbox checks; InsightsDump for the insights check

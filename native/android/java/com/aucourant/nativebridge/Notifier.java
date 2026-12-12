@@ -64,7 +64,10 @@ final class Notifier {
     }
 
     private static NotificationCompat.Builder base(Context context, String channel) {
-        // The app's own icon: the project adds no extra image assets.
-        return new NotificationCompat.Builder(context, channel).setSmallIcon(context.getApplicationInfo().icon);
+        // A white-on-transparent vector (res/drawable/ic_stat_aucourant.xml, copied in by the config plugin): the
+        // launcher icon is adaptive and shows as a solid blob in the status bar.
+        int icon = context.getResources().getIdentifier("ic_stat_aucourant", "drawable", context.getPackageName());
+        return new NotificationCompat.Builder(context, channel).setSmallIcon(icon != 0 ? icon : android.R.drawable.stat_notify_chat)
+                .setColor(0xFF0D5A40);
     }
 }

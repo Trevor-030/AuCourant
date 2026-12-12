@@ -191,11 +191,11 @@ A second, smaller audience exists: individuals who want to understand their own 
 
 **What the user gets:**
 1. **Budgets by the month,** on any category and one for all spending. The Categories screens show how much is used and left. Unused money can carry over to the next month if the user turns that on (off by default). Home shows the budgets closest to their limit.
-2. **A notice at 80% and at 100%** of a budget, when the payment arrives, with the app open or closed. Each one comes once per budget per month. It comes only for a payment from the last 48 hours, so a first scan never sends a pile of old alerts.
+2. **A notice at 80% and at 100%** of a budget, when the payment arrives, with the app open or closed. Each one comes once per budget per month, or again after the budget amount is changed. It comes only for a payment from the last 48 hours, so a first scan never sends a pile of old alerts.
 3. **A weekly report every Monday at 8:00** (day and time can be changed, or it can be turned off) about the week just ended, Monday to Sunday. It shows money in, money out and fees, each against the week before in money and in percent, the top three categories, each budget, the largest payment and how many payments have no category. Past reports can be opened from a list.
 4. **One notice when payments start waiting for a category,** and not again until all are sorted.
 5. **Notifications settings** with a switch for each of the three, and a line saying what is off when Android's permission is refused, with a button to Android's settings.
-6. **Payment dates from the network's time** (the time the network sent the SMS) when the phone has it, so a wrong phone clock does less harm. If the phone's date is more than a day away from the network's, Home says so and opens the date settings.
+6. **Payment dates from the network's time** (the time the network sent the SMS) when the phone has it, so a wrong phone clock does less harm. This applies to every use type (Church, Organisation and Personal), not only Personal. If the phone's date is more than a day away from the network's, Home says so and opens the date settings.
 
 **Privacy:** nothing leaves the phone and there is still no internet permission. With the app lock on, the lock screen shows only "Your weekly report is ready", "A budget needs a look" or "Some payments need a category", never an amount.
 

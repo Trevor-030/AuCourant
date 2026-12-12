@@ -54,7 +54,7 @@ Navigation is a small state machine in `src/lib/store.tsx` (phase: onboarding, l
 - The categoriser exists twice: `Categoriser.java` for new payments, `src/lib/categorise.ts` for edits on screen. `npm run test:inbox` checks they agree; change both together.
 - Saved data: every list in the store is saved through `useSaved` (`src/lib/store.tsx`). A new list that must survive a restart needs a `useSaved` line, a kind in `store/Kinds.java`, and a line in `hydrate`. Sample data and the developer flows are never saved.
 - Dates: use `today` from the store, not the `TODAY` constant. `TODAY` is the sample data's date; with real messages `today` is the phone's date.
-- Budget and weekly maths exists twice: `src/lib/budgets.ts` and `src/lib/weekly.ts` for the screens, `insights/` in Java for the notices. Change both together and run `npm run test:insights`. Both are Personal only and use real messages only.
+- Budget and weekly maths exists twice: `src/lib/budgets.ts` and `src/lib/weekly.ts` for the screens, `insights/` in Java for the notices. Change both together and run `npm run test:insights`. Both are Personal only. Sample data shows budgets on screen but saves nothing and posts nothing; only real messages are saved and notified.
 - Sent-log keys (`notice_sent`) include the budget amount: `budget:<id>:<YYYY-MM>:<amount>:80`. Java writes the log, never TypeScript. First scan and the rescan after Erase all write keys without posting.
 - Notification code (`InsightsRunner`, `Notifier`, `NotifyModule`) records only the error class in problem reports, and puts no amounts in the lock-screen text.
 - The `parser/`, `lock/`, `crash/` and `insights/` packages must stay free of Android imports so they can be tested with only the JDK.

@@ -192,7 +192,7 @@ Design: `docs/superpowers/specs/2026-11-24-personal-merge-design.md`. Rules in `
 
 ## Budgets, weekly report and notifications (built December 2026)
 
-Design: `docs/superpowers/specs/2026-12-10-personal-budgets-design.md`. Built and checked with `npm run test:*`; not yet run on a phone (see `architecture.md`, Missing pieces). Personal with real messages only: Church, Organisation, sample data and the developer flows post nothing and show no budget screens.
+Design: `docs/superpowers/specs/2026-12-10-personal-budgets-design.md`. Built and checked with `npm run test:*`; not yet run on a phone (see `architecture.md`, Missing pieces). Personal only: Church and Organisation have no budgets. Sample data and the developer flows show budgets on screen, but save nothing and post nothing; only real messages are saved and notified.
 
 **Budgets.** A saved list (kind `budget`): `{ id, categoryId | null, amount, carryOver, carryFrom }`. `categoryId: null` is the overall budget. Months run from the 1st to the last day. A category budget counts the category's money out as `totalsOf` does (refunds reduce it, fees are not part of it). The overall budget counts all money out plus fees. With carry-over on, a month's limit is the amount plus what was left last month (never below 0), compounding from the `carryFrom` month. Merging categories moves the budget to the target only if the target has none. Maths: `src/lib/budgets.ts`. Screens: `src/screens/personal/budget.tsx` (sheet and bar), the Categories screens and Home.
 

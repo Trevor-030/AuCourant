@@ -81,7 +81,7 @@ A second, smaller audience exists: individuals who want to understand their own 
 
 14. **Who it is for:** on first run the user picks **Church**, **Organisation** or **Personal or business** (see section 11). Church starts with the word *service* and the built-in known pairs. Organisation starts with the word *period* and no built-in pairs. Everything else works the same. It can be changed later in Settings. Church and Organisation then see an **optional step to enter their reference numbers** (for example 1 is Offering), which can be skipped. After this, the app asks for message access once, with a short plain explanation.
 
-**Not in the MVP:** budgets, fee warnings, line charts, multiple users or accounts, cloud sync, database encryption, and networks other than **MTN** (the only network with real samples).
+**Not in the MVP:** fee warnings, line charts, multiple users or accounts, cloud sync, database encryption, and networks other than **MTN** (the only network with real samples).
 
 **Door check:**
 - Reading and parsing SMS across networks is a **one-way door** (everything depends on it). Prove it first with real samples.
@@ -179,8 +179,24 @@ A second, smaller audience exists: individuals who want to understand their own 
 7. **Suggest and confirm:** when the user puts a payment in a category, the app offers *Also move 6 other payments with Kofi Boateng?* A rule is made only if they tap *Move them*. Every change can be undone.
 8. **Export:** PDF, Excel and CSV for the period, with chosen fields and an option to hide names and numbers.
 
-**Non-goals for Personal (version 1):** budgets, fee warnings, line charts, balances worked out by the app, the contacts permission (names come from the SMS or a typed nickname), bank or account connections, and machine learning for categories.
+**Non-goals for Personal (version 1):** fee warnings, line charts, balances worked out by the app, the contacts permission (names come from the SMS or a typed nickname), bank or account connections, and machine learning for categories.
 
 **Status:** built on sample data, like the church screens, and now filled from the phone's real MoMo messages after the scan in a development build (in memory, not yet run on a phone). The Java parser now reads every MTN message type Personal needs. Received and Cash In come from real samples; Sent, Shop payment, Bill, Cash out, Airtime and data, and Reversal are **provisional** best guesses until real samples arrive. Anything the parser cannot read goes to *Not read* and is never dropped.
 
 **Risks:** provisional parser wording may not match real messages (more *Not read* until fixed); Telecel and AirtelTigo use the MTN templates for now; the categoriser's automatic share on a real inbox is unknown until spike 2.
+
+## 12. Budgets, weekly report and notifications (Personal)
+
+> Added December 2026. Design: `docs/superpowers/specs/2026-12-10-personal-budgets-design.md`. Engineering detail: `architecture-personal.md`. Personal only, with real messages: Church, Organisation and sample data show no budgets and post nothing.
+
+**What the user gets:**
+1. **Budgets by the month,** on any category and one for all spending. The Categories screens show how much is used and left. Unused money can carry over to the next month if the user turns that on (off by default). Home shows the budgets closest to their limit.
+2. **A notice at 80% and at 100%** of a budget, when the payment arrives, with the app open or closed. Each one comes once per budget per month. It comes only for a payment from the last 48 hours, so a first scan never sends a pile of old alerts.
+3. **A weekly report every Monday at 8:00** (day and time can be changed, or it can be turned off) about the week just ended, Monday to Sunday. It shows money in, money out and fees, each against the week before in money and in percent, the top three categories, each budget, the largest payment and how many payments have no category. Past reports can be opened from a list.
+4. **One notice when payments start waiting for a category,** and not again until all are sorted.
+5. **Notifications settings** with a switch for each of the three, and a line saying what is off when Android's permission is refused, with a button to Android's settings.
+6. **Payment dates from the network's time** (the time the network sent the SMS) when the phone has it, so a wrong phone clock does less harm. If the phone's date is more than a day away from the network's, Home says so and opens the date settings.
+
+**Privacy:** nothing leaves the phone and there is still no internet permission. With the app lock on, the lock screen shows only "Your weekly report is ready", "A budget needs a look" or "Some payments need a category", never an amount.
+
+**Non-goals:** savings goals, a notice for every payment, weekly budgets, and the same for Church and Organisation (a later design).

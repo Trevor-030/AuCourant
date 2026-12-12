@@ -328,8 +328,8 @@ function MergeCategorySheet({ fromId, onClose }: { fromId: string | null; onClos
             sub={
               fromHasBudget && fromId
                 ? budgets.some((b) => b.categoryId === c.id)
-                  ? `${c.name} already has a budget, so the one on ${categoryName(fromId)} is removed.`
-                  : `The budget on ${categoryName(fromId)} moves here.`
+                  ? `Drops the budget on ${categoryName(fromId)}.`
+                  : `Takes the budget from ${categoryName(fromId)}.`
                 : undefined
             }
             onPress={() => {

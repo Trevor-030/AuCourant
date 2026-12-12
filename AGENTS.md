@@ -15,19 +15,22 @@ src/lib/                     store (state + actions), sample data, formatting, r
                              personal*.ts, categorise.ts, periods.ts: the Personal use type; personal-merge.ts: merging
                              people and categories, refunds and totals (pure, no React Native); ref-suggest.ts: reference numbers
                              worth a category, and number rules (pure)
+                             budgets.ts, weekly.ts: budget use, carry-over, weekly report maths (pure, no React Native)
 src/screens/                 one file per area (onboarding, home, groups, transactions, review, export, settings, lock, codes)
-src/screens/personal/        Personal views: home, transactions, person, categories, export
+src/screens/personal/        Personal views: home, transactions, person, categories, export, budget (sheet and bar), weekly (report and past reports)
+src/screens/notifications.tsx  Settings > Notifications: switches, report day and time, permission line
 src/ui/                      kit (buttons, rows, fields), overlays (sheet, dialog, snackbar, coach marks), icons
 src/theme/                   colour and type tokens (Midnight Emerald Gold, dark + light), makeStyles
                              xlsx.ts: Excel files, no library (pure); crash.ts: an error as text (pure)
 src/native/                  typed bridge to the Java modules; store.ts is StoreModule (load, save, scan, lock);
                              crash.ts records errors and is imported first in index.ts
-native/android/java/...      Java sources: CrashLog, CrashModule, CrashProvider, ExportModule, FingerprintModule, LockModule, SmsModule, SmsReceiver, StoreModule
+native/android/java/...      Java sources: CrashLog, CrashModule, CrashProvider, ExportModule, FingerprintModule, InsightsReceiver, InsightsRunner,
+                             LockModule, Notifier, NotifyModule, SmsModule, SmsReceiver, StoreModule, WeeklyAlarm
                              (nativebridge/), MTN and Telecel parser registries (parser/), sorter (sorting/), wrong-try wait (lock/),
-                             problem report text (crash/), Room storage (store/). parser/, sorting/, lock/ and crash/ have
-                             no Android imports
-native/android/test/...      plain-JDK checks (no Android, no JUnit): ParserCheck, SortCheck, LockCheck, CrashCheck; ParseDump and SortDump for the inbox checks
-scripts/                     test-parser.js, test-inbox.js (via java-sorter.js), test-persist.js, test-report.js, test-crash.js and test-search.js (only Node and the JDK)
+                             problem report text (crash/), budget, weekly and notice maths (insights/), Room storage (store/).
+                             parser/, sorting/, lock/, crash/ and insights/ have no Android imports
+native/android/test/...      plain-JDK checks (no Android, no JUnit): ParserCheck, SortCheck, LockCheck, CrashCheck, InsightsCheck; ParseDump and SortDump for the inbox checks; InsightsDump for the insights check
+scripts/                     test-parser.js, test-inbox.js (via java-sorter.js), test-persist.js, test-report.js, test-crash.js, test-search.js and test-insights.js (only Node and the JDK)
 plugins/with-aucourant-native.js   copies the Java into android/ and registers it on every prebuild; 64-bit (arm64-v8a) only;
                              EAS builds (AUCOURANT_NO_INTERNET=1 in eas.json) have no internet permission
 assets/                      app icon, adaptive icon layers, splash, favicon (built from assets/brand/svg/app)
@@ -51,7 +54,10 @@ Navigation is a small state machine in `src/lib/store.tsx` (phase: onboarding, l
 - The categoriser exists twice: `Categoriser.java` for new payments, `src/lib/categorise.ts` for edits on screen. `npm run test:inbox` checks they agree; change both together.
 - Saved data: every list in the store is saved through `useSaved` (`src/lib/store.tsx`). A new list that must survive a restart needs a `useSaved` line, a kind in `store/Kinds.java`, and a line in `hydrate`. Sample data and the developer flows are never saved.
 - Dates: use `today` from the store, not the `TODAY` constant. `TODAY` is the sample data's date; with real messages `today` is the phone's date.
-- The `parser/`, `lock/` and `crash/` packages must stay free of Android imports so they can be tested with only the JDK.
+- Budget and weekly maths exists twice: `src/lib/budgets.ts` and `src/lib/weekly.ts` for the screens, `insights/` in Java for the notices. Change both together and run `npm run test:insights`. Both are Personal only and use real messages only.
+- Sent-log keys (`notice_sent`) include the budget amount: `budget:<id>:<YYYY-MM>:<amount>:80`. Java writes the log, never TypeScript. First scan and the rescan after Erase all write keys without posting.
+- Notification code (`InsightsRunner`, `Notifier`, `NotifyModule`) records only the error class in problem reports, and puts no amounts in the lock-screen text.
+- The `parser/`, `lock/`, `crash/` and `insights/` packages must stay free of Android imports so they can be tested with only the JDK.
 - MoMo sender IDs live only in `parser/MomoSenders.java` (inbox scan and live receiver). The scan picks the templates by sender (`ParserRegistry.forSender`): `T-CASH` is Telecel Cash, every other sender MTN.
 - Scanning while the screens are running goes through `scanMessages` in the store, because the screens hold edits. `SmsReceiver` scans in Java only when no screens have loaded (`StoreModule.messageArrived`).
 - Problem reports (`CrashLog`): steps and reports hold screen names, counts and errors, never payments, people or message text. `src/screens/problem.tsx` must not use the store, theme, fonts or kit, because any of them may be what failed.
@@ -63,13 +69,14 @@ Navigation is a small state machine in `src/lib/store.tsx` (phase: onboarding, l
 npx expo run:android        # build and install the dev app (emulator or USB phone), then starts Metro
 npx expo start              # Metro only, for an already installed dev build
 npx tsc --noEmit            # typecheck
-npm run test:parser         # Java parser, sorter, lock and crash checks with only the JDK (uses JAVA_HOME or Android Studio's JBR)
+npm run test:parser         # Java parser, sorter, lock, crash and insights checks with only the JDK (uses JAVA_HOME or Android Studio's JBR)
 npm run test:inbox          # sample SMS text -> Java parser -> Java sorter, checked against the sample data
 npm run test:persist        # the save queue, scan merge and manual-fix count (src/lib/persist.ts)
 npm run test:crash          # JavaScript errors as report text (src/lib/crash.ts)
 npm run test:report         # PDF, CSV and Excel reports (src/lib/report.ts, xlsx.ts)
 npm run test:search         # what the search boxes match (src/lib/search.ts)
 npm run test:merge          # Personal merges, refunds and totals (src/lib/personal-merge.ts)
+npm run test:insights       # budget and weekly maths (budgets.ts, weekly.ts), and Java (insights/) checked against them; needs the JDK
 npm run test:refs           # Personal reference-number suggestions and number rules (src/lib/ref-suggest.ts)
 npm run test:plugin         # the config plugin's manifest edits (no internet permission in EAS builds)
 npx expo-doctor             # config and dependency checks
@@ -89,5 +96,7 @@ The app starts on the prototype's sample data. In a development build, once mess
 Also real: the Android SMS permission prompt, report files written and shared by `ExportModule`, the lock (PIN or password and recovery code hashed with PBKDF2, checked in Java, 5 wrong tries then a 30 second wait that survives an app restart and does not depend on the phone's clock), fingerprint unlock (`FingerprintModule`, AndroidX Biometric; turns itself off when a fingerprint is added to the phone), PDF, Excel and CSV exports, and the MTN parser registry with reference cleaner (`SmsModule.parseMessages`; Telecel Cash reads received money only, from one real sample, and other Telecel messages go to *Not read*; sent, merchant, bill, cash out, airtime and reversal templates are provisional). The receiver, fingerprint and Excel export were built on 2026-11-23 and have not been run on a phone. On sample data fingerprint is simulated.
 
 The use type (Church, Organisation, Personal or business) switches the tabs and screens. Personal has its own sample data and state slice.
+
+Personal budgets, the weekly report and notifications are built (2026-12-10 to 12) and pass `npm run test:*`, but have not been run on a phone: budgets per category and overall with carry-over, a Monday report and past reports, alerts at 80% and 100%, a notice when payments wait for a category, Settings > Notifications, and payment dates from the network's sent time with a warning when the phone's clock is off. Phone checks are listed in `docs/architecture.md`, Missing pieces. Design: `docs/superpowers/specs/2026-12-10-personal-budgets-design.md`.
 
 In development builds, Settings has a Developer section with the prototype's flows (F1 to F6, church), screen states (loading, empty, error), a motion toggle, and *Parse my inbox* (runs the Java parser over the phone's real MoMo messages, stores nothing). The flows switch the session to sample mode: nothing is saved or scanned, and saved data is untouched until the app restarts.

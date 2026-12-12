@@ -33,6 +33,11 @@ function copyDir(from, to) {
   }
 }
 
+/** Copies native/android/res into the generated app's res/ (the notification icon). */
+function copyResources(root, main) {
+  copyDir(path.join(root, 'native', 'android', 'res'), path.join(main, 'res'))
+}
+
 const withJavaSources = (config) =>
   withDangerousMod(config, [
     'android',
@@ -40,6 +45,8 @@ const withJavaSources = (config) =>
       const root = cfg.modRequest.projectRoot
       const main = path.join(cfg.modRequest.platformProjectRoot, 'app', 'src', 'main')
       copyDir(path.join(root, SRC), path.join(main, 'java'))
+      // The notification's small icon (white on transparent) and any other resources under native/android/res.
+      copyResources(root, main)
       const xmlDir = path.join(main, 'res', 'xml')
       fs.mkdirSync(xmlDir, { recursive: true })
       fs.writeFileSync(
@@ -213,5 +220,6 @@ const withNoInternet = (config) =>
 
 module.exports = (config) =>
   withNoInternet(withInsights(withCrashProvider(withBiometric(withSmsReceiver(withRoom(with64BitOnly(withFileProvider(withPackageRegistered(withJavaSources(config))))))))))
+module.exports.copyResources = copyResources
 module.exports.withoutInternet = withoutInternet
 module.exports.withInsightsManifest = withInsightsManifest

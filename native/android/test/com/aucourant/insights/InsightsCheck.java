@@ -337,9 +337,26 @@ public final class InsightsCheck {
                 ClockGap.gapMs(new long[] {t + 5 * h, t + 4 * h, t + 3 * h}, new long[] {t + 5 * h - 30 * h, t + 4 * h, t + 3 * h}));
         eq("wrong clock shifts all messages", (double) (2 * h),
                 ClockGap.gapMs(new long[] {t + 3 * h, t + 2 * h, t + h}, new long[] {t + h, t, t - h}));
-        eq("only the newest five count", 0.0,
+        // The sixth (oldest) message is the only one with no gap; it must not count.
+        eq("only the newest five count", (double) h,
                 ClockGap.gapMs(new long[] {t + 6 * h, t + 5 * h, t + 4 * h, t + 3 * h, t + 2 * h, t},
-                        new long[] {t + 6 * h - h, t + 5 * h - h, t + 4 * h - h, t + 3 * h, t + 2 * h - h, t}));
+                        new long[] {t + 5 * h, t + 4 * h, t + 3 * h, t + 2 * h, t + h, t}));
+
+        // A live scan reads one message at a time: earlier stamped messages are kept between scans.
+        long[][] saved = ClockGap.keep(new long[0][], new long[] {t + 4 * h, t + 3 * h, t + 2 * h, t + h}, new long[] {t + 4 * h, t + 3 * h, t + 2 * h, t + h});
+        eq("keep: four saved", 4, saved.length);
+        long[][] later = ClockGap.keep(saved, new long[] {t + 5 * h}, new long[] {t + 5 * h - 30 * h});
+        eq("keep: one late message added", 5, later.length);
+        eq("live scan, one late message, clock correct", 0.0, ClockGap.gapMs(later));
+        long[][] capped = ClockGap.keep(later, new long[] {t + 6 * h, t + 7 * h}, new long[] {t + 6 * h, t + 7 * h});
+        eq("keep: at most five", ClockGap.NEWEST, capped.length);
+        eq("keep: oldest dropped", t + 3 * h, capped[capped.length - 1][0]);
+        eq("keep: newest first", t + 7 * h, capped[0][0]);
+        eq("keep: same message twice counted once", 4, ClockGap.keep(saved, new long[] {t + h}, new long[] {t + h}).length);
+        eq("keep: unstamped ignored", 4, ClockGap.keep(saved, new long[] {t + 9 * h}, new long[] {0}).length);
+        eq("no pairs: no gap", null, ClockGap.gapMs(new long[0][]));
+        eq("pairs round-trip", 5, ClockGap.fromJson(ClockGap.toJson(later)).length);
+        eq("bad saved value: nothing", 0, ClockGap.fromJson("oops").length);
     }
 
     private static void eq(String name, Object want, Object got) {

@@ -177,13 +177,15 @@ public final class Scanner {
         for (Row r : fresh) seenRows.add(new RecordEntity(Kinds.SEEN, r.sms.id, 0, "true"));
         for (Row r : rows) newest = Math.max(newest, r.sms.date);
         // How far the phone's clock is from the network's: the smallest gap over the newest stamped messages, so one late delivery does not count.
+        // A live scan reads one or a few messages, so the newest stamped ones are kept between scans.
         long[] dates = new long[rows.size()];
         long[] sents = new long[rows.size()];
         for (int i = 0; i < dates.length; i++) {
             dates[i] = rows.get(i).sms.date;
             sents[i] = rows.get(i).sms.sent;
         }
-        Double clockGap = ClockGap.gapMs(dates, sents);
+        long[][] stamps = ClockGap.keep(first ? new long[0][] : ClockGap.fromJson(setting(dao, "clockStamps")), dates, sents);
+        Double clockGap = ClockGap.gapMs(stamps);
         dao.upsert(seenRows);
         List<RecordEntity> settings = new ArrayList<>();
         settings.add(new RecordEntity(Kinds.SETTINGS, "dataSource", 0, Json.write("messages")));
@@ -191,6 +193,7 @@ public final class Scanner {
         if (clockGap != null) {
             out.put("clockGapMs", clockGap);
             settings.add(new RecordEntity(Kinds.SETTINGS, "clockGapMs", 0, Json.write(clockGap)));
+            settings.add(new RecordEntity(Kinds.SETTINGS, "clockStamps", 0, Json.write(ClockGap.toJson(stamps))));
         }
         dao.upsert(settings);
         out.put("newestSms", (double) newest);

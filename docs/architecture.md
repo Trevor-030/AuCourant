@@ -42,12 +42,13 @@ Real MTN "Payment received" SMS show the Reference field in four ways, and the f
 | Short number | `Reference: 1.` (reported by the founder, no sample yet) | **Code** |
 | Blank | `Reference: .` | No reference |
 | Dash | `Reference: -` (seen on payments sent) | No reference |
-| Auto-filled by the network | `Reference: NAME ,2335xxxxxxx,tf from VODAFONE.` | No reference |
+| Auto-filled by the network | `Reference: NAME ,2335xxxxxxx,tf from VODAFONE.` or, MTN to Telecel, `Reference: NAME,2335xxxxxxxx,Ref.` | No reference (the MTN to Telecel template takes the name and number from it) |
+| Hidden by the network | `Reference: Your request .` (MTN to Telecel, person hidden) | No reference; the other side is "Hidden Telecel number" |
 
 Rules, applied in order:
 1. Trim spaces and trailing full stop.
 2. Empty, `-`, or only punctuation: **no reference**.
-3. Matches the auto-fill shape (a name, then a phone number, then short text with "from" and a network name): **no reference**. *Provisional: built from 2 samples, confirm with more samples and other networks.*
+3. Matches the auto-fill shape (a name, then a phone number, then short text such as "tf from VODAFONE" or "Ref"), or is exactly "Your request": **no reference**. *Provisional: built from 4 samples, confirm with more samples and other networks.*
 4. Only digits, 1 to 6 of them: a **code**. Leading zeros are dropped, so "01" and "1" are the same code. *Provisional: no real sample yet.* A code of 4 to 6 digits, or one equal to the amount of one of its payments, is **doubtful**: the app asks the treasurer if they are sure before naming it (`codeDoubt` in `src/lib/inbox.ts`).
 5. Anything else: a typed purpose. Collapse repeated spaces. This includes a code with words ("1 offering"): **the words win**, because they already say the purpose. Digit-only values of 7 or more digits (phone and account numbers) are also typed text.
 

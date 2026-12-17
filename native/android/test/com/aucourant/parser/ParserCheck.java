@@ -28,6 +28,7 @@ public final class ParserCheck {
         unread();
         senders();
         telecel();
+        telecelPush();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
     }
@@ -230,6 +231,38 @@ public final class ParserCheck {
         eq("sender phone number", false, MomoSenders.matches("+233241234567"));
         eq("sender missing", false, MomoSenders.matches(null));
         eq("sender Telecel Cash", true, MomoSenders.matches("T-CASH"));
+    }
+
+    // ---- MTN to Telecel ("TELECEL PUSH") ------------------------------------------------
+
+    private static void telecelPush() {
+        // Real wording (2026-12-17); name, number and IDs made up.
+        String shown = "Your payment of GHS 1.00 to TELECEL PUSH has been completed at 2026-12-17 01:13:11. Your new balance: GHS 509.47. "
+                + "Fee was GHS 0.38 Tax was GHS -. Reference: ESI ADDO,233545550172,Ref. Financial Transaction Id: 96200000001. "
+                + "External Transaction Id: 96200000001.Download the MoMo App for a Faster & Easier Experience Click here: https://mtnmymomo.onelink.me/XJOt/MoMo";
+        ParsedSms p = ParserRegistry.mtn().parse(shown);
+        eq("push type", TxType.SENT, p.type);
+        eq("push status", ParsedSms.Status.PARSED, p.status);
+        eq("push amount", 1.0, p.amount);
+        eq("push fee", 0.38, p.fee);
+        eq("push tax dash is none", null, p.tax);
+        eq("push balance", 509.47, p.balance);
+        eq("push txId", "96200000001", p.txId);
+        eq("push name from reference", "ESI ADDO", p.counterpartyName);
+        eq("push number from reference", "233545550172", p.counterpartyNumber);
+        eq("push auto-filled reference is none", ReferenceCleaner.Kind.NONE, p.referenceKind);
+
+        // Real wording (2026-12-16): the network hid the person.
+        String hidden = "Your payment of GHS 50.00 to TELECEL PUSH has been completed at 2026-12-16 18:30:02. Your new balance: GHS 252.16. "
+                + "Fee was GHS 0.38 Tax was GHS -. Reference: Your request . Financial Transaction Id: 96200000002. "
+                + "External Transaction Id: 96200000002.Download the MoMo App for a Faster & Easier Experience Click here: https://mtnmymomo.onelink.me/XJOt/MoMo";
+        ParsedSms h = ParserRegistry.mtn().parse(hidden);
+        eq("hidden push type", TxType.SENT, h.type);
+        eq("hidden push amount", 50.0, h.amount);
+        eq("hidden push name", MtnTelecelPushParser.HIDDEN, h.counterpartyName);
+        eq("hidden push number", null, h.counterpartyNumber);
+        eq("hidden push reference is none", ReferenceCleaner.Kind.NONE, h.referenceKind);
+        eq("hidden push raw reference kept", "Your request ", h.rawReference);
     }
 
     // ---- Telecel Cash -----------------------------------------------------------------

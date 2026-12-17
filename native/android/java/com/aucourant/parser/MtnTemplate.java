@@ -20,8 +20,8 @@ abstract class MtnTemplate implements SmsParser {
     private static final String NAME = "(" + NOT_FIELD + WORD + "(?: +" + NOT_FIELD + WORD + ")*)";
     private static final String NUMBER = "(\\+?\\d{10,12})";
 
-    private static final Pattern FEE = Pattern.compile("(?:Fee charged|Transaction Fee|Fee)\\s*:?\\s*" + AMT, Pattern.CASE_INSENSITIVE);
-    private static final Pattern TAX = Pattern.compile("(?:TAX charged|E-?levy|Tax)\\s*:?\\s*" + AMT, Pattern.CASE_INSENSITIVE);
+    private static final Pattern FEE = Pattern.compile("(?:Fee charged|Transaction Fee|Fee)(?:\\s+was)?\\s*:?\\s*" + AMT, Pattern.CASE_INSENSITIVE);
+    private static final Pattern TAX = Pattern.compile("(?:TAX charged|E-?levy|Tax)(?:\\s+was)?\\s*:?\\s*" + AMT, Pattern.CASE_INSENSITIVE);
     private static final Pattern BALANCE = Pattern.compile("(?:Current Balance|New Balance|Bal)\\s*:?\\s*" + AMT, Pattern.CASE_INSENSITIVE);
     private static final Pattern TX_ID = Pattern.compile(
             "(?:Transaction ID|Financial Transaction Id|Trxn(?: ID)?)\\s*:?\\s*(\\w[\\w-]*\\d)", Pattern.CASE_INSENSITIVE);

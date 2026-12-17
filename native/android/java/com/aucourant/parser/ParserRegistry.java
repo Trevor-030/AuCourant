@@ -19,6 +19,7 @@ public final class ParserRegistry {
             new MtnAirtimeParser(),
             new MtnBillParser(),
             new MtnMerchantParser(),
+            new MtnTelecelPushParser(),
             new MtnSentParser(),
             new MtnReceivedParser()));
 

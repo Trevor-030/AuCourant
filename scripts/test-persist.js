@@ -14,7 +14,7 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(outputText, filename)
 }
 
-const { diffRows, createSaveQueue, mergeScan, settleNew, countManualFixes, launchPhase, undoNaming } = require(path.join(__dirname, '..', 'src', 'lib', 'persist.ts'))
+const { diffRows, createSaveQueue, mergeScan, settleNew, countManualFixes, launchPhase, undoNaming, switchLists } = require(path.join(__dirname, '..', 'src', 'lib', 'persist.ts'))
 
 let passed = 0
 const failures = []
@@ -174,6 +174,41 @@ async function main() {
   const there = [{ id: 't:7', groupId: 'g-new', reference: '5' }]
   check('undoNaming: a payment already there before naming stays', undoNaming(there, { code: '5', to: 'g-new', moved: [], lateTo: 'code-5', before: new Set(['t:7']) })[0].groupId, 'g-new')
   const zero = [{ id: 't:8', groupId: 'g-new', reference: ' 5 ' }]
+  // ---- Switching network ----------------------------------------------------------------
+  {
+    const log = []
+    const sq = createSaveQueue(async (c) => { log.push(...c) })
+    sq.markSaved('personal_tx', [], { replace: true })
+    sq.sync('personal_tx', [{ id: 'p:1' }])
+    let seenAtLoad = -1
+    const snap = await switchLists(sq, async () => { seenAtLoad = log.length; return { lists: { personal_tx: [{ id: 'p:9' }] }, settings: {}, lock: null } }, ['personal_tx', 'church_tx'])
+    check('switch flushes before loading', seenAtLoad, 1)
+    check('switch returns the snapshot', snap.lists.personal_tx[0].id, 'p:9')
+    log.length = 0
+    sq.sync('personal_tx', [{ id: 'p:9' }])
+    sq.sync('church_tx', [])
+    await sq.flush()
+    check('switch marks loaded rows saved: no re-save, no removal', log.length, 0)
+  }
+  {
+    const log = []
+    const sq = createSaveQueue(async (c) => { log.push(...c) })
+    sq.markSaved('personal_tx', [{ id: 'p:1' }], { replace: true })
+    await switchLists(sq, async () => ({ lists: {}, settings: {}, lock: null }), ['personal_tx'])
+    sq.sync('personal_tx', [])
+    await sq.flush()
+    check('unscanned network loads empty and marks saved', log.length, 0)
+  }
+  {
+    let loaded = false
+    const sq = createSaveQueue(async () => { throw new Error('disk full') })
+    sq.sync('personal_tx', [{ id: 'p:1' }])
+    let threw = false
+    try { await switchLists(sq, async () => { loaded = true; return { lists: {}, settings: {}, lock: null } }, ['personal_tx']) } catch { threw = true }
+    check('failed flush keeps network: rejects', threw, true)
+    check('failed flush keeps network: load not called', loaded, false)
+  }
+
   check('undoNaming: spaces around the code do not matter', undoNaming(zero, { code: '5', to: 'g-new', moved: [], lateTo: 'code-5', before: new Set() })[0].groupId, 'code-5')
 }
 

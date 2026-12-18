@@ -1,4 +1,8 @@
 import type { Group, Merge, Tx } from './data'
+import type { Snapshot } from '../native/store'
+
+/** The mobile money network the app reads. Each keeps its own saved data. */
+export type Network = 'mtn' | 'telecel'
 
 /**
  * The save queue between the screens and Room (docs/superpowers/specs/2026-11-21-room-storage-design.md).
@@ -133,6 +137,18 @@ export function createSaveQueue(send: (changes: Change[]) => Promise<void>) {
 }
 
 export type SaveQueue = ReturnType<typeof createSaveQueue>
+
+/**
+ * Switching network: saves everything queued first (so no save lands after the switch), loads the
+ * other network's data, and marks those rows as saved so the next diff neither re-saves them nor
+ * deletes them. Throws, without calling `load`, when the queue could not be saved.
+ */
+export async function switchLists(queue: SaveQueue, load: () => Promise<Snapshot>, kinds: string[]): Promise<Snapshot> {
+  if (!(await queue.flush())) throw new Error('Pending changes could not be saved.')
+  const snap = await load()
+  for (const kind of kinds) queue.markSaved(kind, (snap.lists[kind] ?? []) as Item[], { replace: true })
+  return snap
+}
 
 /**
  * Puts the rows a scan added or changed into what the screen shows. A row the user changed while

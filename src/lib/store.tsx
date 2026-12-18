@@ -269,7 +269,11 @@ function useAppState() {
 
   // Each saved list goes to Room through the queue: only what changed is sent. Sample data is never saved.
   const saveLists = canSave && dataSource === 'messages'
-  const useSaved = <T extends { id: string }>(table: string, list: T[], ordered = false) =>
+  /** The lists useSaved watches, as of the last render, for a switch to queue by hand. */
+  const savedNow = useRef<{ table: string; list: { id: string }[]; ordered: boolean }[]>([])
+  const savedEntries: { table: string; list: { id: string }[]; ordered: boolean }[] = []
+  const useSaved = <T extends { id: string }>(table: string, list: T[], ordered = false) => {
+    savedEntries.push({ table, list, ordered })
     useEffect(() => {
       // Saves are held while the network switches; the lists are replaced after it, and this runs again.
       if (!saveLists || switching.current) return
@@ -277,6 +281,7 @@ function useAppState() {
       queue.flush().then((ok) => setSaveFailed(!ok))
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [list, saveLists])
+  }
   const codeRows = useMemo(() => Object.entries(codes).map(([code, groupId]) => ({ id: code, code, groupId })), [codes])
   const nicknameRows = useMemo(
     () => Object.entries(personal.nicknames).map(([personKey, nickname]) => ({ id: personKey, personKey, nickname })),
@@ -296,6 +301,12 @@ function useAppState() {
   useSaved('group_change', changes)
   useSaved('person_merge', personal.personMerges, true)
   useSaved('budget', personal.budgets, true)
+  savedNow.current = savedEntries
+  /** Queues every list as it is now: what the held effects skipped during a switch. */
+  const syncAllLists = () => {
+    if (!saveLists) return
+    for (const e of savedNow.current) queue.sync(e.table, e.list, { ordered: e.ordered })
+  }
 
   const settings = useMemo(
     () => ({ useType, themePref, exportPrefs, pExportPrefs: personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, periodId: personal.periodId, pRefDismissed: personal.refDismissed, ...notifyPrefs }),
@@ -924,7 +935,17 @@ function useAppState() {
         settingsTimer.current = null
       }
       await StoreNative.saveSettings(settingsNow.current)
-      const snap = await switchLists(queue, () => StoreNative.setNetwork(n), ALL_KINDS)
+      // Lists changed since the switch began were skipped by the held save effects: queue them now, under this network.
+      syncAllLists()
+      let snap: Snapshot
+      try {
+        snap = await switchLists(queue, () => StoreNative.setNetwork(n), ALL_KINDS)
+      } catch (e) {
+        // Stay on this network, and do not leave edits made during the switch unsaved.
+        syncAllLists()
+        queue.flush().then((ok) => setSaveFailed(!ok))
+        throw e
+      }
       // Message access decides whether a network never read starts empty (first scan saves) or on sample data.
       const access = await SmsNative.hasPermission().catch(() => false)
       const scanned = hydrateLists(snap)

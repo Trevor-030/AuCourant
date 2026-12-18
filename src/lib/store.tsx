@@ -914,12 +914,6 @@ function useAppState() {
   }
 
   /**
-   * Changes the network being read. Everything queued is saved first, then the other network's
-   * lists and settings replace what is on screen. Throws (and stays on the current network) when
-   * the save fails or Java cannot switch; the caller tells the person. Without the native store
-   * (Expo Go, developer flows) only the choice changes.
-   */
-  /**
    * Setup only: picks the network before anything is saved or scanned. Saves the choice in Java and
    * sets it here; nothing is flushed, switched or rescanned (switchNetwork does that for later changes).
    * Throws when Java cannot save the choice.
@@ -930,6 +924,12 @@ function useAppState() {
     setNetworkState(n)
   }
 
+  /**
+   * Changes the network being read. Everything queued is saved first, then the other network's
+   * lists and settings replace what is on screen. Throws (and stays on the current network) when
+   * the save fails or Java cannot switch; the caller tells the person. Without the native store
+   * (Expo Go, developer flows) only the choice changes.
+   */
   const switchNetwork = async (n: Network): Promise<void> => {
     if (n === network || switching.current) return
     if (!StoreNative.available() || sampleMode) {

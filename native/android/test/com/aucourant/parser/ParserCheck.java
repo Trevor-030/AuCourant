@@ -28,6 +28,7 @@ public final class ParserCheck {
         unread();
         senders();
         telecel();
+        telecelSent();
         telecelPush();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -311,6 +312,7 @@ public final class ParserCheck {
 
         eq("telecel cash out wording is not read", TxType.UNREAD, ParserRegistry.telecel().parse(
                 "0000012345678901 Confirmed. You have withdrawn GHS50.00 from agent 0205550789 - KOFI AGENT on 2026-12-17 at 09:15:00. Your Telecel Cash balance is GHS10.00.").type);
+        eq("telecel promo that says received is not money in", TxType.UNREAD, ParserRegistry.telecel().parse("You have received GHS5.00 bonus data. Enjoy!").type);
         eq("forNetwork telecel", ParserRegistry.telecel(), ParserRegistry.forNetwork("telecel"));
         eq("forNetwork default", ParserRegistry.mtn(), ParserRegistry.forNetwork(null));
     }

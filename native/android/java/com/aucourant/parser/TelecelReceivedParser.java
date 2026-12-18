@@ -9,11 +9,11 @@ import java.util.regex.Pattern;
  * transaction reference: Transfer From: 233545550172-ESI ADDO  on 2026-06-14 at 11:00:00. Your Telecel Cash balance is
  * GHS43.75." then "Ref: 1." on the next line. From another Telecel wallet (2026-12-17): "0000012345678901 Confirmed.
  * You have received GHS20.00 from 0205550456 - AMA OWUSU on 2026-12-17 at 09:15:00. Your Telecel Cash balance is
- * GHS31.20. Reference: 1." Anything else that says "You have received" still counts as received, with whatever
+ * GHS31.20. Reference: 1." Another wording that starts the same way still counts as received, with whatever
  * name and number can be found.
  */
 final class TelecelReceivedParser implements SmsParser {
-    private static final Pattern RECOGNISE = Pattern.compile("\\bYou have received\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RECOGNISE = Pattern.compile("^\\s*\\d{8,}\\s+Confirmed\\.\\s+You have received\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern AMOUNT = Pattern.compile("You have received\\s*" + MtnTemplate.AMT, Pattern.CASE_INSENSITIVE);
     private static final Pattern TX_ID = Pattern.compile("^\\s*(\\d{8,})\\s+Confirmed\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern BALANCE = Pattern.compile("balance is\\s*" + MtnTemplate.AMT, Pattern.CASE_INSENSITIVE);

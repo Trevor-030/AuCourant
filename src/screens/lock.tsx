@@ -511,8 +511,8 @@ export function ResetLock({ onBack, onReset }: { onBack: () => void; onReset: ()
         title="Erase all AuCourant data from this phone?"
         body={
           useType === 'personal'
-            ? 'Payments come back from your messages after a new scan, but your categories, rules and nicknames are lost. Exported reports stay in your files.'
-            : 'Payments come back from your messages after a new scan, but your group names, merges, reference codes and sessions are lost. Exported reports stay in your files.'
+            ? 'Your MTN and Telecel payments come back from your messages after a new scan, but your categories, rules and nicknames are lost. Exported reports stay in your files.'
+            : 'Your MTN and Telecel payments come back from your messages after a new scan, but your group names, merges, reference codes and sessions are lost. Exported reports stay in your files.'
         }
         confirmLabel="Erase data"
         onConfirm={() => {

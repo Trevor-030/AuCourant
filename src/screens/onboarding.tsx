@@ -10,7 +10,7 @@ import { ChatCircleDotsIcon, ChatSlashIcon, CheckCircleIcon, DeviceMobileIcon, L
 import { BrandGradient, EmeraldGlow, Fill } from '../ui/layout'
 import { Sheet } from '../ui/overlays'
 import { FINGERPRINT_SAYS, FingerprintStep, LockSetup, RecoveryCode } from './lock'
-import { NetworkStep } from './network'
+import { NetworkStep, networkLabel } from './network'
 import { RefNumbersStep } from './refnumbers'
 import { UseTypeStep } from './usetype'
 
@@ -95,6 +95,7 @@ function PrivacyPoint({ icon: I, title, body }: { icon: Icon; title: string; bod
 }
 
 function PrivacySheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { network } = useApp()
   return (
     <Sheet
       open={open}
@@ -108,7 +109,7 @@ function PrivacySheet({ open, onClose }: { open: boolean; onClose: () => void })
     >
       <View style={{ gap: 24, paddingTop: 4 }}>
         <PrivacyPoint icon={DeviceMobileIcon} title="Read on this phone only" body="Messages are read here. Nothing is sent to a server." />
-        <PrivacyPoint icon={ChatCircleDotsIcon} title="Only MoMo payments" body="AuCourant looks for MTN MoMo payment messages and ignores the rest." />
+        <PrivacyPoint icon={ChatCircleDotsIcon} title="Only MoMo payments" body={`AuCourant looks for ${networkLabel(network)} payment messages and ignores the rest.`} />
         <PrivacyPoint icon={ShieldCheckIcon} title="No account, no cloud" body="Payments and reports stay on this phone unless you share a file." />
       </View>
     </Sheet>

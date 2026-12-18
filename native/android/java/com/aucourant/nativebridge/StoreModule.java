@@ -6,9 +6,11 @@ import android.os.SystemClock;
 import androidx.annotation.NonNull;
 
 import com.aucourant.lock.TryLimit;
+import com.aucourant.parser.MomoSenders;
 import com.aucourant.parser.ParserRegistry;
 import com.aucourant.sorting.Json;
 import com.aucourant.sorting.Model;
+import com.aucourant.sorting.NetworkScope;
 import com.aucourant.sorting.SenderCleanup;
 import com.aucourant.store.AuCourantDatabase;
 import com.aucourant.store.Kinds;
@@ -110,32 +112,7 @@ public class StoreModule extends ReactContextBaseJavaModule {
             // From here on these screens hold the data, so the receiver leaves scanning to them.
             live = this;
             dropFormerSenders();
-            StringBuilder lists = new StringBuilder("{");
-            StringBuilder settings = new StringBuilder("{");
-            String kind = null;
-            boolean firstItem = true;
-            for (RecordEntity r : dao().allExcept(Kinds.SEEN)) {
-                if (Kinds.SETTINGS.equals(r.kind)) {
-                    if (settings.length() > 1) settings.append(',');
-                    settings.append(Json.write(r.id)).append(':').append(r.json);
-                    continue;
-                }
-                if (!r.kind.equals(kind)) {
-                    if (kind != null) lists.append("],");
-                    lists.append(Json.write(r.kind)).append(":[");
-                    kind = r.kind;
-                    firstItem = true;
-                }
-                if (!firstItem) lists.append(',');
-                lists.append(r.json);
-                firstItem = false;
-            }
-            if (kind != null) lists.append(']');
-            lists.append('}');
-            settings.append('}');
-            LockEntity lock = dao().lock();
-            String lockJson = lock == null ? "null" : "{\"type\":" + Json.write(lock.type) + ",\"fingerprint\":" + lock.fingerprint + "}";
-            String result = "{\"lists\":" + lists + ",\"settings\":" + settings + ",\"lock\":" + lockJson + "}";
+            String result = snapshot();
             // A report missed while the phone was off is sent after load resolves; queued on WORKER so it never overlaps a save.
             Context app = getReactApplicationContext().getApplicationContext();
             runOnWorker(() -> {
@@ -150,6 +127,70 @@ public class StoreModule extends ReactContextBaseJavaModule {
         });
     }
 
+    /**
+     * Saves the chosen network ("mtn" or "telecel", anything else is "mtn") and resolves with what load()
+     * resolves for it. Each network keeps its own lists and per-network settings (NetworkScope), so
+     * switching shows that network's data and leaves the other's alone.
+     */
+    @ReactMethod
+    public void setNetwork(String network, Promise promise) {
+        work(promise, "E_NETWORK", "Couldn't switch network. Try again.", () -> {
+            String chosen = MomoSenders.network(network);
+            List<RecordEntity> row = new ArrayList<>();
+            row.add(new RecordEntity(Kinds.SETTINGS, NETWORK_KEY, 0, Json.write(chosen)));
+            dao().upsert(row);
+            return snapshot();
+        });
+    }
+
+    /** The shared setting that holds the chosen network. Only setNetwork writes it. */
+    private static final String NETWORK_KEY = "network";
+
+    /** The chosen network, as Scanner and the receiver read it. */
+    static String network(StoreDao dao) {
+        return Scanner.network(dao);
+    }
+
+    /**
+     * What the chosen network shows: its lists and settings, plus the shared settings and the lock.
+     * Rows of the other network and the ids of messages already read (either network) are left out.
+     * Call on WORKER.
+     */
+    private String snapshot() {
+        StoreDao dao = dao();
+        String net = network(dao);
+        StringBuilder lists = new StringBuilder("{");
+        StringBuilder settings = new StringBuilder("{");
+        String kind = null;
+        boolean firstItem = true;
+        for (RecordEntity r : dao.allExcept(Kinds.SEEN)) {
+            if (Kinds.SETTINGS.equals(r.kind)) {
+                String key = NetworkScope.visibleSetting(net, r.id);
+                if (key == null) continue;
+                if (settings.length() > 1) settings.append(',');
+                settings.append(Json.write(key)).append(':').append(r.json);
+                continue;
+            }
+            String plain = NetworkScope.visibleList(net, r.kind);
+            if (plain == null || Kinds.SEEN.equals(plain)) continue;
+            if (!plain.equals(kind)) {
+                if (kind != null) lists.append("],");
+                lists.append(Json.write(plain)).append(":[");
+                kind = plain;
+                firstItem = true;
+            }
+            if (!firstItem) lists.append(',');
+            lists.append(r.json);
+            firstItem = false;
+        }
+        if (kind != null) lists.append(']');
+        lists.append('}');
+        settings.append('}');
+        LockEntity lock = dao.lock();
+        String lockJson = lock == null ? "null" : "{\"type\":" + Json.write(lock.type) + ",\"fingerprint\":" + lock.fingerprint + "}";
+        return "{\"lists\":" + lists + ",\"settings\":" + settings + ",\"lock\":" + lockJson + "}";
+    }
+
     /** Set once the payments read from Telecel Cash (read until 2026-12-17) are removed. */
     private static final String FORMER_SENDERS_DROPPED = "formerSendersDropped";
     private static final String[] RAW_LISTS = {Kinds.PTXS, Kinds.TXS, Kinds.UNREAD};
@@ -158,6 +199,9 @@ public class StoreModule extends ReactContextBaseJavaModule {
      * Earlier builds read Telecel Cash too, so money sent from MTN to Telecel also showed as money in.
      * Removes what was saved from those messages, once. Needs message access to know which they are,
      * so without it this waits for a later load.
+     *
+     * Deliberately MTN-only: it uses the plain kinds and the plain dataSource key, because it cleans the
+     * MTN lists of Telecel rows saved by older builds. Telecel's own lists ("telecel:" kinds) are never touched.
      */
     private void dropFormerSenders() {
         StoreDao dao = dao();
@@ -193,6 +237,7 @@ public class StoreModule extends ReactContextBaseJavaModule {
         work(promise, "E_SAVE", "Couldn't save. Try again.", () -> {
             List<Object> changes = asList(Json.parse(changesJson));
             AuCourantDatabase db = AuCourantDatabase.get(getReactApplicationContext());
+            String net = network(db.dao());
             boolean[] insights = {false};
             db.runInTransaction(() -> {
                 for (Object o : changes) {
@@ -200,15 +245,16 @@ public class StoreModule extends ReactContextBaseJavaModule {
                     String table = Model.str(c, "table");
                     if (Kinds.PTXS.equals(table) || Kinds.BUDGET.equals(table) || Kinds.CATEGORIES.equals(table)) insights[0] = true;
                     if (!Kinds.WRITABLE.contains(table)) throw new IllegalArgumentException("Unknown list " + table);
+                    String stored = NetworkScope.list(net, table);
                     List<RecordEntity> rows = new ArrayList<>();
                     for (Object u : Model.list(c, "upsert")) {
                         Map<String, Object> m = Model.asMap(u);
                         Double pos = Model.dbl(m, "position");
-                        rows.add(new RecordEntity(table, Model.str(m, "id"), pos == null ? 0 : pos.intValue(), Model.str(m, "json")));
+                        rows.add(new RecordEntity(stored, Model.str(m, "id"), pos == null ? 0 : pos.intValue(), Model.str(m, "json")));
                     }
                     if (!rows.isEmpty()) db.dao().upsert(rows);
                     List<String> remove = Model.strings(c.get("remove"));
-                    if (!remove.isEmpty()) db.dao().delete(table, remove);
+                    if (!remove.isEmpty()) db.dao().delete(stored, remove);
                 }
             });
             if (insights[0]) InsightsRunner.afterSave(getReactApplicationContext(), false);
@@ -221,8 +267,11 @@ public class StoreModule extends ReactContextBaseJavaModule {
     public void saveSettings(String json, Promise promise) {
         work(promise, "E_SAVE", "Couldn't save. Try again.", () -> {
             List<RecordEntity> rows = new ArrayList<>();
+            String net = network(dao());
             for (Map.Entry<String, Object> e : Model.asMap(Json.parse(json)).entrySet()) {
-                rows.add(new RecordEntity(Kinds.SETTINGS, e.getKey(), 0, Json.write(e.getValue())));
+                // The chosen network is set only by setNetwork, never by a settings blob from the screens.
+                if (NETWORK_KEY.equals(e.getKey())) continue;
+                rows.add(new RecordEntity(Kinds.SETTINGS, NetworkScope.setting(net, e.getKey()), 0, Json.write(e.getValue())));
             }
             dao().upsert(rows);
             return null;
@@ -254,11 +303,12 @@ public class StoreModule extends ReactContextBaseJavaModule {
         }
         work(promise, "E_SCAN", "We couldn't finish reading messages.", () -> {
             Map<String, Object> opts = Model.asMap(Json.parse(optsJson));
-            List<Model.Sms> inbox = SmsModule.readInbox(getReactApplicationContext(), (long) sinceMillis);
+            String network = network(dao());
+            List<Model.Sms> inbox = SmsModule.readInbox(getReactApplicationContext(), (long) sinceMillis, network);
             List<Model.Row> rows = new ArrayList<>();
             progress(0, inbox.size());
             for (Model.Sms sms : inbox) {
-                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.mtn().parse(sms.body))));
+                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.forNetwork(network).parse(sms.body))));
                 if (rows.size() % PROGRESS_EVERY == 0) progress(rows.size(), inbox.size());
             }
             progress(rows.size(), inbox.size());
@@ -297,8 +347,9 @@ public class StoreModule extends ReactContextBaseJavaModule {
             Scanner.Resume resume = Scanner.resume(db);
             if (resume == null) return null;
             List<Model.Row> rows = new ArrayList<>();
-            for (Model.Sms sms : SmsModule.readInbox(context, Math.max(0, resume.newestSms - OVERLAP_MS))) {
-                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.mtn().parse(sms.body))));
+            String network = network(db.dao());
+            for (Model.Sms sms : SmsModule.readInbox(context, Math.max(0, resume.newestSms - OVERLAP_MS), network)) {
+                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.forNetwork(network).parse(sms.body))));
             }
             Map<String, Object> result = Scanner.scan(db, rows, resume.opts);
             Object useType = resume.opts.get("useType");

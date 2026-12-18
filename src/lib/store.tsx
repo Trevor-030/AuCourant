@@ -22,7 +22,7 @@ import {
 } from './data'
 import { DAYS, TODAY, addDays, inWindow, latestWeekday, longDate, normalize, phoneToday, shortDate, toMin, weekdayOf } from './format'
 import { codeDoubt, NO_REFERENCE, type CodeName } from './inbox'
-import { createSaveQueue, launchPhase, mergeScan, settleNew, undoNaming, type GroupChange } from './persist'
+import { createSaveQueue, launchPhase, mergeScan, settleNew, switchLists, undoNaming, type GroupChange, type Network } from './persist'
 import { usePersonalState, type PExportPrefs } from './personal'
 import { DEFAULT_CATEGORIES, type Budget, type Category, type CategoryRule, type PTx } from './personal-data'
 import type { PersonMerge } from './personal-merge'
@@ -132,6 +132,9 @@ const NEW_MESSAGE_OVERLAP_MS = 10 * 60 * 1000
 export const DEMO_LOCK: Lock = { type: 'pin4', fingerprint: false }
 const DEMO_SECRET = '1234'
 export const DEMO_RECOVERY = 'K7M2-9QXA-4TNR'
+/** The 14 lists saved through `useSaved`, for a network switch. */
+const ALL_KINDS = ['church_tx', 'church_group', 'merge_record', 'suggestion', 'unread', 'code_entry', 'special', 'personal_tx', 'category', 'category_rule', 'nickname', 'group_change', 'person_merge', 'budget']
+
 export const DEFAULT_SERVICE = 'w:2026-10-25'
 
 function seed() {
@@ -213,6 +216,14 @@ function useAppState() {
   const [firstRunCodes, setFirstRunCodes] = useState<CodeName[]>([])
   /** Phone time of the newest message read so far (saved by the Java scan). Checks start a little before it. */
   const newestSms = useRef(0)
+  /** The network being read. Each keeps its own saved data (switchNetwork). */
+  const [network, setNetworkState] = useState<Network>('mtn')
+  /** True while switchNetwork runs: scans do not start. */
+  const switching = useRef(false)
+  /** The scan running now, so a switch can wait for it. */
+  const scanRun = useRef<Promise<unknown> | null>(null)
+  /** The pending debounced settings save, so a switch can cancel it. */
+  const settingsTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   /** Phone time minus the network's time, in ms, as the Java scan last saw it; null when unknown. */
   const [clockGapMs, setClockGapMs] = useState<number | null>(null)
 
@@ -287,9 +298,12 @@ function useAppState() {
     () => ({ useType, themePref, exportPrefs, pExportPrefs: personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, periodId: personal.periodId, pRefDismissed: personal.refDismissed, ...notifyPrefs }),
     [useType, themePref, exportPrefs, personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, personal.periodId, personal.refDismissed, notifyPrefs],
   )
+  const settingsNow = useRef(settings)
+  settingsNow.current = settings
   useEffect(() => {
     if (!canSave) return
     const t = setTimeout(() => {
+      settingsTimer.current = null
       StoreNative.saveSettings(settings)
         .then(() => {
           // The weekly alarm reads the saved settings, so it is set again once they are saved.
@@ -301,6 +315,7 @@ function useAppState() {
         })
         .catch(() => setSaveFailed(true))
     }, 300)
+    settingsTimer.current = t
     return () => clearTimeout(t)
   }, [settings, canSave]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -715,7 +730,14 @@ function useAppState() {
    *
    * Waits for pending saves first, so Java sorts against the latest edits.
    */
-  const scanMessages = async (opts: { since?: number; onProgress?: (read: number, total: number) => void } = {}): Promise<ScanResult> => {
+  const scanMessages = (opts: { since?: number; onProgress?: (read: number, total: number) => void } = {}): Promise<ScanResult> => {
+    // A network switch is running: reading now would save under the wrong network.
+    if (switching.current) return Promise.resolve({ messages: 0, newPayments: 0 })
+    const run = scanNow(opts)
+    scanRun.current = run.catch(() => {})
+    return run
+  }
+  const scanNow = async (opts: { since?: number; onProgress?: (read: number, total: number) => void }): Promise<ScanResult> => {
     if (!canScan) throw new Error('Scanning is off while the developer flows are showing sample data.')
     const saved = await queue.flush()
     setSaveFailed(!saved)
@@ -816,15 +838,34 @@ function useAppState() {
     if (st.themePref) setThemePref(st.themePref as ThemePref)
     if (st.exportPrefs) setExportPrefs(st.exportPrefs as ExportPrefs)
     if (st.pExportPrefs) personal.setPExportPrefs(st.pExportPrefs as PExportPrefs)
-    if (st.periodId) personal.setPeriodId(st.periodId as PeriodId)
     if (Array.isArray(st.pRefDismissed)) personal.setRefDismissed(st.pRefDismissed.filter((x): x is string => typeof x === 'string'))
     if (st.weekly) setWeekly(st.weekly as Weekly)
     const prefs = notifyPrefsOf(st)
     armedWeekly.current = weeklyKey(prefs)
     setNotifyPrefs(prefs)
-    if (Array.isArray(st.firstRunCodes)) setFirstRunCodes(st.firstRunCodes as CodeName[])
+    setNetworkState(st.network === 'telecel' ? 'telecel' : 'mtn')
     const done = st.onboarded === true
     setOnboarded(done)
+    const messages = hydrateLists(snap)
+    if (snap.lock) setLock(snap.lock)
+    // A saved lock always comes first, even when first run was interrupted after it was set.
+    setStack([{ name: 'home' }])
+    setPhase(launchPhase({ onboarded: done, messages, lock: !!snap.lock }))
+  }
+
+  /**
+   * The part of a snapshot that belongs to one network: its lists and its own settings (service,
+   * period, first-run codes, newest message). A missing setting goes back to its default, so
+   * nothing from the other network stays. Returns true when the network has been scanned.
+   */
+  const hydrateLists = (snap: Snapshot): boolean => {
+    const st = snap.settings
+    const get = <T,>(kind: string) => (snap.lists[kind] ?? []) as T[]
+    personal.setPeriodId(typeof st.periodId === 'string' ? (st.periodId as PeriodId) : 'month')
+    setFirstRunCodes(Array.isArray(st.firstRunCodes) ? (st.firstRunCodes as CodeName[]) : [])
+    setServiceId(typeof st.serviceId === 'string' ? st.serviceId : DEFAULT_SERVICE)
+    newestSms.current = typeof st.newestSms === 'number' ? st.newestSms : 0
+    setClockGapMs(typeof st.clockGapMs === 'number' ? st.clockGapMs : null)
     const messages = st.dataSource === 'messages'
     if (messages) {
       const txs = newestFirst(get<Tx>('church_tx'))
@@ -852,15 +893,58 @@ function useAppState() {
       }
       queue.markSaved('church_tx', txs, { replace: true })
       queue.markSaved('unread', unread, { replace: true })
-      if (typeof st.serviceId === 'string') setServiceId(st.serviceId)
-      newestSms.current = typeof st.newestSms === 'number' ? st.newestSms : 0
-      setClockGapMs(typeof st.clockGapMs === 'number' ? st.clockGapMs : null)
       setDataSource('messages')
     }
-    if (snap.lock) setLock(snap.lock)
-    // A saved lock always comes first, even when first run was interrupted after it was set.
-    setStack([{ name: 'home' }])
-    setPhase(launchPhase({ onboarded: done, messages, lock: !!snap.lock }))
+    return messages
+  }
+
+  /**
+   * Changes the network being read. Everything queued is saved first, then the other network's
+   * lists and settings replace what is on screen. Throws (and stays on the current network) when
+   * the save fails or Java cannot switch; the caller tells the person. Without the native store
+   * (Expo Go, developer flows) only the choice changes.
+   */
+  const switchNetwork = async (n: Network): Promise<void> => {
+    if (n === network) return
+    if (!StoreNative.available() || sampleMode) {
+      setNetworkState(n)
+      return
+    }
+    switching.current = true
+    try {
+      // A scan already running finishes first, so its rows are saved under the network it started on.
+      await scanRun.current
+      // A pending settings save must not land under the new network.
+      if (settingsTimer.current) {
+        clearTimeout(settingsTimer.current)
+        settingsTimer.current = null
+      }
+      await StoreNative.saveSettings(settingsNow.current)
+      const snap = await switchLists(queue, () => StoreNative.setNetwork(n), ALL_KINDS)
+      const wasScanned = dataSource === 'messages'
+      const scanned = hydrateLists(snap)
+      setNetworkState(n)
+      if (scanned) return
+      if (wasScanned) {
+        // Message access is on but this network was never read: start empty, and the first scan saves.
+        setTxs([])
+        setGroups([])
+        setMerges([])
+        setSuggestions([])
+        setUnread([])
+        setSpecials([])
+        setCodes({})
+        setChanges([])
+        personal.hydratePersonal({ pTxs: [], categories: [], rules: [], nicknames: {}, personMerges: [], budgets: [] })
+        setDataSource('messages')
+        push({ name: 'rescan' })
+      } else {
+        // No message access yet: sample data, as on a first run.
+        resetData()
+      }
+    } finally {
+      switching.current = false
+    }
   }
 
   useEffect(() => {
@@ -972,6 +1056,8 @@ function useAppState() {
     eraseAll,
     today,
     dataSource,
+    network,
+    switchNetwork,
     clockGapMs,
     ready,
     sampleMode,

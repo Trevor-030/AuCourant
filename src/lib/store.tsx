@@ -31,7 +31,7 @@ import type { ReportFormat } from './report'
 import { StoreNative, type LockCheck, type NativeScanResult, type Snapshot } from '../native/store'
 import { CrashNative } from '../native/crash'
 import { NotifyNative } from '../native/notify'
-import { FingerprintNative, hasNative, LockNative, type FingerprintResult, type FingerprintStatus } from '../native'
+import { FingerprintNative, hasNative, LockNative, SmsNative, type FingerprintResult, type FingerprintStatus } from '../native'
 
 export type ThemePref = 'dark' | 'light' | 'system'
 export type Motion = 'full' | 'reduced'
@@ -220,6 +220,8 @@ function useAppState() {
   const [network, setNetworkState] = useState<Network>('mtn')
   /** True while switchNetwork runs: scans do not start. */
   const switching = useRef(false)
+  /** Counts finished switches, so the settings save runs again for changes made while one ran. */
+  const [switchTick, setSwitchTick] = useState(0)
   /** The scan running now, so a switch can wait for it. */
   const scanRun = useRef<Promise<unknown> | null>(null)
   /** The pending debounced settings save, so a switch can cancel it. */
@@ -269,7 +271,8 @@ function useAppState() {
   const saveLists = canSave && dataSource === 'messages'
   const useSaved = <T extends { id: string }>(table: string, list: T[], ordered = false) =>
     useEffect(() => {
-      if (!saveLists) return
+      // Saves are held while the network switches; the lists are replaced after it, and this runs again.
+      if (!saveLists || switching.current) return
       queue.sync(table, list, { ordered })
       queue.flush().then((ok) => setSaveFailed(!ok))
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,9 +304,10 @@ function useAppState() {
   const settingsNow = useRef(settings)
   settingsNow.current = settings
   useEffect(() => {
-    if (!canSave) return
+    if (!canSave || switching.current) return
     const t = setTimeout(() => {
       settingsTimer.current = null
+      if (switching.current) return
       StoreNative.saveSettings(settings)
         .then(() => {
           // The weekly alarm reads the saved settings, so it is set again once they are saved.
@@ -317,7 +321,7 @@ function useAppState() {
     }, 300)
     settingsTimer.current = t
     return () => clearTimeout(t)
-  }, [settings, canSave]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settings, canSave, switchTick]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (saveFailed) notify("Couldn't save. Try again.")
@@ -905,7 +909,7 @@ function useAppState() {
    * (Expo Go, developer flows) only the choice changes.
    */
   const switchNetwork = async (n: Network): Promise<void> => {
-    if (n === network) return
+    if (n === network || switching.current) return
     if (!StoreNative.available() || sampleMode) {
       setNetworkState(n)
       return
@@ -921,11 +925,15 @@ function useAppState() {
       }
       await StoreNative.saveSettings(settingsNow.current)
       const snap = await switchLists(queue, () => StoreNative.setNetwork(n), ALL_KINDS)
-      const wasScanned = dataSource === 'messages'
+      // Message access decides whether a network never read starts empty (first scan saves) or on sample data.
+      const access = await SmsNative.hasPermission().catch(() => false)
       const scanned = hydrateLists(snap)
       setNetworkState(n)
+      // A draft or filter from the other network must not carry over.
+      setTxFilters((f) => ({ ...f, groupId: null }))
+      setSessionDraft(null)
       if (scanned) return
-      if (wasScanned) {
+      if (access) {
         // Message access is on but this network was never read: start empty, and the first scan saves.
         setTxs([])
         setGroups([])
@@ -944,6 +952,7 @@ function useAppState() {
       }
     } finally {
       switching.current = false
+      setSwitchTick((t) => t + 1)
     }
   }
 

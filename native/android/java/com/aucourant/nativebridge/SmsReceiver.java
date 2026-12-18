@@ -9,6 +9,8 @@ import android.util.Log;
 
 import com.aucourant.parser.MomoSenders;
 import com.aucourant.sorting.Model;
+import com.aucourant.store.AuCourantDatabase;
+import com.aucourant.store.Scanner;
 
 import java.util.concurrent.TimeUnit;
 
@@ -31,14 +33,19 @@ public class SmsReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) return;
-        String body = momoBody(intent);
-        if (body == null) return;
+        // On the main thread: no database here. Which network is chosen is checked on the thread below.
+        String[] message = momoMessage(intent);
+        if (message == null) return;
+        String address = message[0];
+        String body = message[1];
         Context app = context.getApplicationContext();
         PendingResult pending = goAsync();
         new Thread(() -> {
             try {
                 if (!SmsModule.granted(app)) return;
-                waitForInbox(app, body);
+                String network = Scanner.network(AuCourantDatabase.get(app).dao());
+                if (!MomoSenders.matches(network, address)) return;
+                waitForInbox(app, body, network);
                 StoreModule.messageArrived(app).get(SCAN_LIMIT_S, TimeUnit.SECONDS);
             } catch (Exception e) {
                 // Never the message itself: logs can be read over USB.
@@ -49,8 +56,8 @@ public class SmsReceiver extends BroadcastReceiver {
         }).start();
     }
 
-    /** The text of a MoMo message, its parts joined, or null when it is from anyone else. */
-    private static String momoBody(Intent intent) {
+    /** { sender, text } of a MoMo message from either network, its parts joined, or null when it is from anyone else. */
+    private static String[] momoMessage(Intent intent) {
         SmsMessage[] parts;
         try {
             parts = Telephony.Sms.Intents.getMessagesFromIntent(intent);
@@ -59,19 +66,23 @@ public class SmsReceiver extends BroadcastReceiver {
         }
         if (parts == null || parts.length == 0) return null;
         StringBuilder body = new StringBuilder();
+        String address = null;
         for (SmsMessage p : parts) {
-            if (p == null || !MomoSenders.matches(p.getDisplayOriginatingAddress())) return null;
+            if (p == null) return null;
+            String from = p.getDisplayOriginatingAddress();
+            if (!MomoSenders.matches(MomoSenders.MTN, from) && !MomoSenders.matches(MomoSenders.TELECEL, from)) return null;
+            if (address == null) address = from;
             if (p.getDisplayMessageBody() != null) body.append(p.getDisplayMessageBody());
         }
-        return body.toString().trim();
+        return new String[] {address, body.toString().trim()};
     }
 
     /** Returns when the message is in the inbox, or after the last pause (the scan then looks anyway). */
-    private static void waitForInbox(Context app, String body) throws InterruptedException {
+    private static void waitForInbox(Context app, String body, String network) throws InterruptedException {
         long since = System.currentTimeMillis() - LOOK_BACK_MS;
         for (long pause : PAUSES_MS) {
             Thread.sleep(pause);
-            for (Model.Sms sms : SmsModule.readInbox(app, since)) {
+            for (Model.Sms sms : SmsModule.readInbox(app, since, network)) {
                 if (sms.body != null && sms.body.trim().equals(body)) return;
             }
         }

@@ -128,7 +128,7 @@ The **transaction ID is the unique key.** Importing the same SMS twice does noth
 
 ## Missing pieces
 
-- **More real SMS samples** when available: Telecel, AirtelTigo, messy typed references, and **a payment with a number as the reference**. The MVP supports **MTN**, built from the samples already collected. Telecel Cash is not read (2026-12-17).
+- **More real SMS samples** when available: Telecel, AirtelTigo, messy typed references, and **a payment with a number as the reference**. The MVP supports **MTN**, built from the samples already collected, and **Telecel Cash** for sent and received only (2026-12-18, one network at a time). AirtelTigo is not read.
 - A backup file for groups, merges, reference codes and sessions, so the last-resort erase costs less. Deferred, not in the MVP.
 - **Storage is built (2026-11-21)**, design in `docs/superpowers/specs/2026-11-21-room-storage-design.md`. Room holds every list and setting; the grouping rules above run in Java (`native/android/java/com/aucourant/sorting`), and a scan reads, sorts and saves in one transaction. Edits stay in TypeScript and are saved through a queue. The lock is wired to hashes in Room.
 - **Scan crash on a real phone, fixed (2026-11-24):** the first run (EAS preview APK, 2026-11-22) closed during the scan. `sorting/Text.java` compiled its patterns with a regex flag Android rejects and the desktop JDK accepts, so `npm run test:inbox` and the other JDK checks passed. Found with a debug build over wireless adb; `npm run test:parser` now fails on such flags. The preview build from `56448f1` scanned on the phone without a crash. Room and the bridge are still only checked on a phone (checklist in `docs/superpowers/plans/2026-11-21-room-storage.md`, Task 9).
@@ -143,6 +143,12 @@ The **transaction ID is the unique key.** Importing the same SMS twice does noth
   - The first scan on a phone posts nothing, and neither does the rescan after Erase all.
   - The EAS preview or production APK has `POST_NOTIFICATIONS` and no `INTERNET` (local development builds keep `INTERNET`) (`aapt dump permissions`).
   - A payment dated from the network's time shows the right day when the phone's clock is wrong, and Home shows the date warning.
+- **Telecel network choice: built 2026-12-18, not yet on a phone.** Checks after an EAS preview build:
+  - A fresh install on MTN works as today.
+  - Switch to Telecel: the Telecel inbox is scanned and the GHS 1.00 shows as money in on Telecel. No MTN payments show.
+  - Switch back to MTN: the MTN data is unchanged, and the GHS 1.00 shows as sent.
+  - A new Telecel text while Telecel is chosen is added live. A new MTN text is ignored.
+  - The lock and PIN are unchanged across switches.
 - **No internet in installed builds (2026-11-25):** EAS preview and production builds set `AUCOURANT_NO_INTERNET=1` (eas.json), and the config plugin removes the INTERNET permission, so the app cannot send anything anywhere. Local development builds keep it to load JavaScript from the computer. Checked by `npm run test:plugin`; confirm on the next EAS APK that the permission is gone.
 
 ## Spikes & experiments
@@ -191,7 +197,7 @@ Decision rule: keep fingerprint as optional if it works; PIN stays the guarantee
 
 - **First run asks for reference numbers** before the scan (optional, skippable), so fewer payments wait in unnamed code groups.
 - **Reports:** layout is not fixed because each leader chooses. One default report plus a choice of fields. Saved layouts later.
-- **Other networks:** only MTN MoMo messages are read: senders containing `MobileMoney` or `MoMo` (`parser/MomoSenders.java`). Telecel Cash (`T-CASH`) was read until 2026-12-17 and is not any more: its message about money sent from the user's MTN wallet is the other end of the same payment, so it showed a payment sent as money in (founder decision). Payments, church payments and *Not read* messages saved from Telecel are removed once, at the next load with message access (`StoreModule.dropFormerSenders`, `sorting/SenderCleanup`). AirtelTigo is not read.
+- **Other networks:** one network is read at a time, MTN or Telecel Cash, chosen in setup and in Settings > Network (`parser/MomoSenders.java`, `ParserRegistry.forNetwork`). MTN senders contain `MobileMoney` or `MoMo`; Telecel's sender is `T-CASH`. Only the chosen network's messages are read (inbox scan, live receiver, budget alerts, weekly report), so the person must switch network to see the other one's messages. Telecel reads sent and received only (money received from MTN "Transfer From:" and from Telecel); everything else is *Not read*. Each network keeps its own saved data: Telecel lists are stored as `telecel:<kind>`, MTN keeps the plain kinds, and `sorting/NetworkScope.java` is the single mapping (per-network settings: dataSource, newestSms, serviceId, periodId, firstRunCodes). Shared settings and the lock are not scoped; Erase all clears both. MTN's "TELECEL PUSH" stays read as sent on MTN. `StoreModule.dropFormerSenders` (`sorting/SenderCleanup`) still removes, once and MTN-only, Telecel rows that builds from 2026-12-17 or earlier saved in the MTN lists: before the choice existed, Telecel's message about money sent from the MTN wallet showed a payment sent as money in. Design: `docs/superpowers/specs/2026-12-18-telecel-network-design.md`. AirtelTigo is not read.
 - **Use type:** first run asks Church or Organisation. Personal shows as coming soon. It is a setting that changes wording and built-in known pairs only.
 - **Number references:** a per-church code book (code to group name). Numbers mean the same thing every week, but different churches use different numbers, so the book starts empty and is filled by naming codes as they first appear, or by adding them in Settings.
 - A code is 1 to 6 digits, leading zeros ignored. A code with words ("1 offering") uses the words.
@@ -205,7 +211,7 @@ Decision rule: keep fingerprint as optional if it works; PIN stays the guarantee
 - Special session overlap: the special session wins for payments inside its window.
 - Case-only differences are one group automatically. Built-in pairs: "Offertory" counts as "Offering", "Tithes" counts as "Tithe".
 - No database encryption.
-- MTN only for the MVP, using the existing samples.
+- MTN first, using the existing samples; Telecel Cash (sent and received) added 2026-12-18 as a separate choice.
 - Undo: message for about 8 seconds, plus Merge history in Settings for merges and named codes.
 
 ## Choices made while wiring real messages (two-way doors)

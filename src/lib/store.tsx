@@ -23,7 +23,7 @@ import {
 import { DAYS, TODAY, addDays, inWindow, latestWeekday, longDate, normalize, phoneToday, shortDate, toMin, weekdayOf } from './format'
 import { codeDoubt, NO_REFERENCE, type CodeName } from './inbox'
 import { createSaveQueue, launchPhase, mergeScan, settleNew, switchLists, undoNaming, type GroupChange, type Network } from './persist'
-import { usePersonalState, type PExportPrefs } from './personal'
+import { CLEAR_PFILTERS, usePersonalState, type PExportPrefs } from './personal'
 import { DEFAULT_CATEGORIES, type Budget, type Category, type CategoryRule, type PTx } from './personal-data'
 import type { PersonMerge } from './personal-merge'
 import type { PeriodId } from './periods'
@@ -269,14 +269,19 @@ function useAppState() {
 
   // Each saved list goes to Room through the queue: only what changed is sent. Sample data is never saved.
   const saveLists = canSave && dataSource === 'messages'
-  /** The lists useSaved watches, as of the last render, for a switch to queue by hand. */
-  const savedNow = useRef<{ table: string; list: { id: string }[]; ordered: boolean }[]>([])
-  const savedEntries: { table: string; list: { id: string }[]; ordered: boolean }[] = []
+  /**
+   * Lists that changed while a network switch ran, newest per table, from committed renders.
+   * The switch queues them by hand (syncHeldLists) under the network they belong to.
+   */
+  const held = useRef(new Map<string, { list: { id: string }[]; ordered: boolean }>())
   const useSaved = <T extends { id: string }>(table: string, list: T[], ordered = false) => {
-    savedEntries.push({ table, list, ordered })
     useEffect(() => {
-      // Saves are held while the network switches; the lists are replaced after it, and this runs again.
-      if (!saveLists || switching.current) return
+      // Saves are held while the network switches: the switch queues the held list itself.
+      if (switching.current) {
+        if (saveLists) held.current.set(table, { list, ordered })
+        return
+      }
+      if (!saveLists) return
       queue.sync(table, list, { ordered })
       queue.flush().then((ok) => setSaveFailed(!ok))
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -301,12 +306,26 @@ function useAppState() {
   useSaved('group_change', changes)
   useSaved('person_merge', personal.personMerges, true)
   useSaved('budget', personal.budgets, true)
-  savedNow.current = savedEntries
-  /** Queues every list as it is now: what the held effects skipped during a switch. */
-  const syncAllLists = () => {
-    if (!saveLists) return
-    for (const e of savedNow.current) queue.sync(e.table, e.list, { ordered: e.ordered })
+  /** Queues the lists the save effects held during a switch, then forgets them. */
+  const syncHeldLists = () => {
+    for (const [table, e] of held.current) queue.sync(table, e.list, { ordered: e.ordered })
+    held.current.clear()
   }
+  // Declared after the save effects, so it runs after them in a commit: a switch waits for it
+  // (nextCommit) so state set before it, such as a finished scan's rows, is on screen and held.
+  const [, bumpRender] = useState(0)
+  const commitWaiters = useRef<(() => void)[]>([])
+  useEffect(() => {
+    if (!commitWaiters.current.length) return
+    const waiters = commitWaiters.current
+    commitWaiters.current = []
+    for (const w of waiters) w()
+  })
+  const nextCommit = () =>
+    new Promise<void>((resolve) => {
+      commitWaiters.current.push(resolve)
+      bumpRender((x) => x + 1)
+    })
 
   const settings = useMemo(
     () => ({ useType, themePref, exportPrefs, pExportPrefs: personal.pExportPrefs, weekly, onboarded, firstRunCodes, serviceId, periodId: personal.periodId, pRefDismissed: personal.refDismissed, ...notifyPrefs }),
@@ -919,7 +938,7 @@ function useAppState() {
    * Throws when Java cannot save the choice.
    */
   const chooseNetwork = async (n: Network): Promise<void> => {
-    if (n === network) return
+    // Always saved, even when it matches what is shown: after Erase all, Java is back on MTN.
     if (StoreNative.available() && !sampleMode) await StoreNative.setNetwork(n)
     setNetworkState(n)
   }
@@ -937,9 +956,13 @@ function useAppState() {
       return
     }
     switching.current = true
+    /** True once Java reads the new network: lists held after that belong to the one just left. */
+    let switched = false
     try {
       // A scan already running finishes first, so its rows are saved under the network it started on.
       await scanRun.current
+      // The scan's rows (already marked saved) reach the screen, so the held lists include them.
+      await nextCommit()
       // A pending settings save must not land under the new network.
       if (settingsTimer.current) {
         clearTimeout(settingsTimer.current)
@@ -947,23 +970,19 @@ function useAppState() {
       }
       await StoreNative.saveSettings(settingsNow.current)
       // Lists changed since the switch began were skipped by the held save effects: queue them now, under this network.
-      syncAllLists()
-      let snap: Snapshot
-      try {
-        snap = await switchLists(queue, () => StoreNative.setNetwork(n), ALL_KINDS)
-      } catch (e) {
-        // Stay on this network, and do not leave edits made during the switch unsaved.
-        syncAllLists()
-        queue.flush().then((ok) => setSaveFailed(!ok))
-        throw e
-      }
+      syncHeldLists()
+      const snap = await switchLists(queue, () => StoreNative.setNetwork(n), ALL_KINDS)
+      switched = true
       // Message access decides whether a network never read starts empty (first scan saves) or on sample data.
       const access = await SmsNative.hasPermission().catch(() => false)
+      // Lists held until now are the network just left; its lists were saved, and the new ones replace them.
+      held.current.clear()
       const scanned = hydrateLists(snap)
       setNetworkState(n)
       // A draft or filter from the other network must not carry over.
       setTxFilters((f) => ({ ...f, groupId: null }))
       setSessionDraft(null)
+      personal.setPFilters(CLEAR_PFILTERS)
       if (scanned) return
       if (access) {
         // Message access is on but this network was never read: start empty, and the first scan saves.
@@ -979,10 +998,28 @@ function useAppState() {
         setDataSource('messages')
         push({ name: 'rescan' })
       } else {
-        // No message access yet: sample data, as on a first run.
-        resetData()
+        // No message access yet: sample lists, as on a first run. Shared settings (weekly times,
+        // export choices, dismissed suggestions) stay: only the lists are this network's.
+        const s = seed()
+        setTxs(s.txs)
+        setGroups(s.groups)
+        setMerges(s.merges)
+        setSuggestions(s.suggestions)
+        setUnread(s.unread)
+        setSpecials(s.specials)
+        setCodes(s.codes)
+        setChanges([])
+        personal.sampleLists()
+        setDataSource('sample')
       }
     } finally {
+      if (switched) {
+        held.current.clear()
+      } else if (held.current.size) {
+        // The switch failed: stay on this network, and do not leave edits made during it unsaved.
+        syncHeldLists()
+        queue.flush().then((ok) => setSaveFailed(!ok))
+      }
       switching.current = false
       setSwitchTick((t) => t + 1)
     }
@@ -1035,6 +1072,8 @@ function useAppState() {
     memLock.current = null
     setLock(null)
     setUseType('church')
+    // Erase all puts Java back on MTN; setup shows the same.
+    setNetworkState('mtn')
     setNotifyPrefs(DEFAULT_NOTIFY)
     setCoachStep(null)
     setSnack(null)

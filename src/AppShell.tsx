@@ -49,7 +49,8 @@ const PERSONAL_TABS: { tab: Tab; label: string; icon: Icon }[] = [
 /** Where the hardware back button goes during first run. */
 const ONB_BACK: Partial<Record<OnbStep, OnbStep>> = {
   'use-type': 'welcome',
-  'ref-numbers': 'use-type',
+  network: 'use-type',
+  'ref-numbers': 'network',
   permission: 'ref-numbers',
 }
 
@@ -259,7 +260,7 @@ function useHardwareBack() {
       const { phase, setPhase, stack, back, setTab, useType } = ref.current
       if (phase.kind === 'onboarding') {
         let prev = ONB_BACK[phase.step]
-        if (phase.step === 'permission' && useType === 'personal') prev = 'use-type'
+        if (phase.step === 'permission' && useType === 'personal') prev = 'network'
         if (!prev) return false
         setPhase({ kind: 'onboarding', step: prev })
         return true

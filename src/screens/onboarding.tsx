@@ -10,6 +10,7 @@ import { ChatCircleDotsIcon, ChatSlashIcon, CheckCircleIcon, DeviceMobileIcon, L
 import { BrandGradient, EmeraldGlow, Fill } from '../ui/layout'
 import { Sheet } from '../ui/overlays'
 import { FINGERPRINT_SAYS, FingerprintStep, LockSetup, RecoveryCode } from './lock'
+import { NetworkStep } from './network'
 import { RefNumbersStep } from './refnumbers'
 import { UseTypeStep } from './usetype'
 
@@ -29,11 +30,13 @@ export function Onboarding() {
     case 'welcome':
       return <Welcome onNext={() => go('use-type')} />
     case 'use-type':
-      return <UseTypeStep onBack={() => go('welcome')} onNext={() => go(asksNumbers ? 'ref-numbers' : 'permission')} />
+      return <UseTypeStep onBack={() => go('welcome')} onNext={() => go('network')} />
+    case 'network':
+      return <NetworkStep onBack={() => go('use-type')} onNext={() => go(asksNumbers ? 'ref-numbers' : 'permission')} />
     case 'ref-numbers':
-      return <RefNumbersStep onBack={() => go('use-type')} onDone={() => go('permission')} />
+      return <RefNumbersStep onBack={() => go('network')} onDone={() => go('permission')} />
     case 'permission':
-      return <Permission onBack={() => go(asksNumbers ? 'ref-numbers' : 'use-type')} onAllow={() => go('scanning')} onDeny={() => go('denied')} />
+      return <Permission onBack={() => go(asksNumbers ? 'ref-numbers' : 'network')} onAllow={() => go('scanning')} onDeny={() => go('denied')} />
     case 'denied':
       return <Denied onAllow={() => go('scanning')} />
     case 'scanning':

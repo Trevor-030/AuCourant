@@ -25,7 +25,9 @@ import com.aucourant.parser.ParserRegistry;
 import com.aucourant.sorting.Model;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * SMS intake, inbox scan half (architecture.md part 1).
@@ -107,6 +109,21 @@ public class SmsModule extends ReactContextBaseJavaModule {
                     sms.date = c.getLong(3);
                     sms.sent = c.getLong(4);
                     out.add(sms);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The text of every inbox message from a sender earlier builds read and this one does not (Telecel Cash). Call off the main thread. */
+    static Set<String> formerSenderBodies(Context context) {
+        String[] cols = {Telephony.Sms.ADDRESS, Telephony.Sms.BODY};
+        Set<String> out = new HashSet<>();
+        try (Cursor c = context.getContentResolver().query(Telephony.Sms.Inbox.CONTENT_URI, cols, null, null, null)) {
+            if (c != null) {
+                while (c.moveToNext()) {
+                    String body = c.getString(1);
+                    if (body != null && MomoSenders.formerlyRead(c.getString(0))) out.add(body);
                 }
             }
         }

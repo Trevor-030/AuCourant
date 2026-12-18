@@ -138,8 +138,12 @@ public class StoreModule extends ReactContextBaseJavaModule {
             String chosen = MomoSenders.network(network);
             List<RecordEntity> row = new ArrayList<>();
             row.add(new RecordEntity(Kinds.SETTINGS, NETWORK_KEY, 0, Json.write(chosen)));
-            dao().upsert(row);
-            return snapshot();
+            // One transaction: if the snapshot fails, the choice is rolled back and Java stays on the
+            // network the screens still show.
+            return AuCourantDatabase.get(getReactApplicationContext()).runInTransaction(() -> {
+                dao().upsert(row);
+                return snapshot();
+            });
         });
     }
 

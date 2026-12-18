@@ -11,6 +11,7 @@ import { Dialog, Sheet } from '../ui/overlays'
 import { DateField, PickerField, TimeField } from '../ui/pickers'
 import { NativeMissingError, SmsNative, type ParsedType } from '../native'
 import { FINGERPRINT_SAYS, lockTypeLabel } from './lock'
+import { NetworkSheet, networkLabel } from './network'
 import { UseTypeSheet, useTypeLabel } from './usetype'
 
 function Caret() {
@@ -19,8 +20,9 @@ function Caret() {
 }
 
 export function Settings() {
-  const { back, push, themePref, setThemePref, lock, setFingerprint, fingerprintStatus, notify, weekly, eraseAll, codes, pendingCodes, useType, rules, dataSource } = useApp()
+  const { back, push, themePref, setThemePref, lock, setFingerprint, fingerprintStatus, notify, weekly, eraseAll, codes, pendingCodes, useType, rules, dataSource, network } = useApp()
   const [del, setDel] = useState(false)
+  const [netOpen, setNetOpen] = useState(false)
   const [usedFor, setUsedFor] = useState(false)
   /** The switch shows only on phones that can use it, or where it is on and may need turning off. */
   const [hasReader, setHasReader] = useState(false)
@@ -129,7 +131,7 @@ export function Settings() {
               {!personal && <Row title="Merge history" trailing={<Caret />} onPress={() => push({ name: 'merge-history' })} />}
               <Row title="Scan messages again" sub="Finds payments that arrived while the app was closed." trailing={<Caret />} onPress={() => push({ name: 'rescan' })} />
               <Row title="Payments shown" sub={dataSource === 'messages' ? undefined : 'Made-up payments, until this phone\'s messages are read.'} end={dataSource === 'messages' ? 'Your messages' : 'Sample data'} endTone="fg2" />
-              <Row title="Networks supported" end="MTN" endTone="fg2" />
+              <Row title="Network" end={networkLabel(network)} endTone="fg2" onPress={() => setNetOpen(true)} />
               <Row leading={<AppIcon size={32} />} title="About AuCourant" sub="Stay au courant with your MoMo." end={`Version ${Constants.expoConfig?.version ?? '1.0.0'}`} endTone="fg2" />
             </Surface>
           </View>
@@ -142,11 +144,12 @@ export function Settings() {
         </View>
       </Body>
       <UseTypeSheet open={usedFor} onClose={() => setUsedFor(false)} />
+      <NetworkSheet open={netOpen} onClose={() => setNetOpen(false)} />
       <Dialog
         open={del}
         onCancel={() => setDel(false)}
         title="Delete all AuCourant data from this phone?"
-        body="Reports you exported stay in your files."
+        body="This erases your MTN and Telecel payments. Reports you exported stay in your files."
         confirmLabel="Delete data"
         onConfirm={() => {
           setDel(false)

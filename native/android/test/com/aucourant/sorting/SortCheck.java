@@ -23,6 +23,7 @@ public final class SortCheck {
         merges();
         paymentDate();
         senderCleanup();
+        networkScope();
         speed();
         sameAsPlainDistance();
         System.out.println(passed + " passed, " + failed + " failed");
@@ -231,6 +232,33 @@ public final class SortCheck {
         java.util.Set<String> bodies = new java.util.HashSet<>(java.util.Collections.singletonList(telecel));
         eq("cleanup drops Telecel only", java.util.Collections.singletonList("t:0000012345678901"), SenderCleanup.idsToDrop(saved, bodies));
         eq("cleanup with no Telecel messages", java.util.Collections.emptyList(), SenderCleanup.idsToDrop(saved, new java.util.HashSet<>()));
+    }
+
+    private static void networkScope() {
+        eq("mtn list unchanged", "personal_tx", NetworkScope.list("mtn", "personal_tx"));
+        eq("telecel list prefixed", "telecel:personal_tx", NetworkScope.list("telecel", "personal_tx"));
+        eq("settings never scoped as a list", "setting", NetworkScope.list("telecel", "setting"));
+        eq("unknown network is mtn", "budget", NetworkScope.list("other", "budget"));
+        eq("null network is mtn", "budget", NetworkScope.list(null, "budget"));
+        eq("telecel newestSms scoped", "telecel:newestSms", NetworkScope.setting("telecel", "newestSms"));
+        eq("telecel themePref shared", "themePref", NetworkScope.setting("telecel", "themePref"));
+        eq("mtn newestSms unchanged", "newestSms", NetworkScope.setting("mtn", "newestSms"));
+        for (String k : new String[] {"dataSource", "newestSms", "serviceId", "periodId", "firstRunCodes"})
+            eq("per-network " + k, true, NetworkScope.perNetworkSetting(k));
+        eq("useType shared", false, NetworkScope.perNetworkSetting("useType"));
+        eq("mtn sees mtn list", "budget", NetworkScope.visibleList("mtn", "budget"));
+        eq("mtn hides telecel list", null, NetworkScope.visibleList("mtn", "telecel:budget"));
+        eq("telecel hides mtn list", null, NetworkScope.visibleList("telecel", "budget"));
+        eq("telecel sees own list", "budget", NetworkScope.visibleList("telecel", "telecel:budget"));
+        eq("telecel sees seen_sms prefixed", "seen_sms", NetworkScope.visibleList("telecel", "telecel:seen_sms"));
+        eq("mtn sees seen_sms", "seen_sms", NetworkScope.visibleList("mtn", "seen_sms"));
+        eq("setting list visible to both", "setting", NetworkScope.visibleList("telecel", "setting"));
+        eq("telecel hides mtn dataSource", null, NetworkScope.visibleSetting("telecel", "dataSource"));
+        eq("telecel sees own dataSource", "dataSource", NetworkScope.visibleSetting("telecel", "telecel:dataSource"));
+        eq("telecel sees shared useType", "useType", NetworkScope.visibleSetting("telecel", "useType"));
+        eq("mtn sees dataSource", "dataSource", NetworkScope.visibleSetting("mtn", "dataSource"));
+        eq("mtn hides telecel serviceId", null, NetworkScope.visibleSetting("mtn", "telecel:serviceId"));
+        eq("mtn sees shared useType", "useType", NetworkScope.visibleSetting("mtn", "useType"));
     }
 
     private static void eq(String name, Object want, Object got) {

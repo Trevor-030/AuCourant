@@ -4,12 +4,13 @@
  * the app keeps its sample data in memory.
  */
 import { NativeEventEmitter, NativeModules, Platform } from 'react-native'
-import type { Change } from '../lib/persist'
+import type { Change, Network } from '../lib/persist'
 import type { CodeName } from '../lib/inbox'
 import { inExpoGo, NativeMissingError } from './index'
 
 type Native = {
   load(): Promise<string>
+  setNetwork(network: string): Promise<string>
   save(changesJson: string): Promise<void>
   saveSettings(json: string): Promise<void>
   eraseAll(): Promise<void>
@@ -50,6 +51,8 @@ export const StoreNative = {
   /** False in Expo Go, on other platforms, or in a build made before StoreModule existed. */
   available: () => Platform.OS === 'android' && !inExpoGo && !!NativeModules[NAME],
   load: async (): Promise<Snapshot> => JSON.parse(await mod().load()),
+  /** Saves the network choice and loads that network's lists and settings (same payload as `load`). */
+  setNetwork: async (n: Network): Promise<Snapshot> => JSON.parse(await mod().setNetwork(n)),
   save: (changes: Change[]) => mod().save(JSON.stringify(changes)),
   saveSettings: (settings: Record<string, unknown>) => mod().saveSettings(JSON.stringify(settings)),
   eraseAll: () => mod().eraseAll(),

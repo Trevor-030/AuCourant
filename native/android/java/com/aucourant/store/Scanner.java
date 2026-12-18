@@ -9,6 +9,8 @@ import com.aucourant.sorting.Model.ChurchData;
 import com.aucourant.sorting.Model.CodeName;
 import com.aucourant.sorting.Model.PTx;
 import com.aucourant.sorting.Model.Row;
+import com.aucourant.parser.MomoSenders;
+import com.aucourant.sorting.NetworkScope;
 import com.aucourant.sorting.PersonMerges;
 import com.aucourant.sorting.PersonalReader;
 
@@ -55,14 +57,21 @@ public final class Scanner {
         }
     }
 
+    /** The network the person chose (the shared "network" setting); MTN when none is saved. */
+    public static String network(StoreDao dao) {
+        RecordEntity r = dao.one(Kinds.SETTINGS, "network");
+        return MomoSenders.network(r == null ? null : Json.parse(r.json));
+    }
+
     /** Null before the first scan: the user has to start that one, so nothing is read before it. */
     public static Resume resume(AuCourantDatabase db) {
         StoreDao dao = db.dao();
-        if (!"messages".equals(setting(dao, "dataSource"))) return null;
-        Object useType = setting(dao, "useType");
+        String net = network(dao);
+        if (!"messages".equals(setting(dao, net, "dataSource"))) return null;
+        Object useType = setting(dao, net, "useType");
         Map<String, Object> opts = new LinkedHashMap<>();
         opts.put("useType", useType instanceof String ? useType : "church");
-        return new Resume((long) number(setting(dao, "newestSms")), opts);
+        return new Resume((long) number(setting(dao, net, "newestSms")), opts);
     }
 
     /**
@@ -81,12 +90,13 @@ public final class Scanner {
     }
 
     private static Map<String, Object> run(StoreDao dao, List<Row> rows, Map<String, Object> opts) {
-        boolean first = !"messages".equals(setting(dao, "dataSource"));
+        String net = network(dao);
+        boolean first = !"messages".equals(setting(dao, net, "dataSource"));
         String useType = Model.str(opts, "useType");
 
         List<String> ids = new ArrayList<>();
         for (Row r : rows) ids.add(r.sms.id);
-        Set<String> seen = first ? new HashSet<>() : dao.known(Kinds.SEEN, ids);
+        Set<String> seen = first ? new HashSet<>() : dao.known(NetworkScope.list(net, Kinds.SEEN), ids);
         List<Row> fresh = new ArrayList<>();
         for (Row r : rows) if (!seen.contains(r.sms.id)) fresh.add(r);
 
@@ -97,16 +107,16 @@ public final class Scanner {
         out.put("changed", changed);
         if (!first && fresh.isEmpty()) {
             out.put("newPayments", 0.0);
-            out.put("newestSms", number(setting(dao, "newestSms")));
+            out.put("newestSms", number(setting(dao, net, "newestSms")));
             return out;
         }
 
-        if (first) for (String kind : FIRST_SCAN_CLEARS) dao.clearKind(kind);
+        if (first) for (String kind : FIRST_SCAN_CLEARS) dao.clearKind(NetworkScope.list(net, kind));
 
         // ---- Church: sort the new messages against the saved groups, codes and merges.
         // Each list is loaded once: it is sorted against, then compared with what came out.
         Map<String, List<RecordEntity>> saved = new HashMap<>();
-        for (String kind : CHURCH) saved.put(kind, first ? new ArrayList<>() : dao.all(kind));
+        for (String kind : CHURCH) saved.put(kind, first ? new ArrayList<>() : dao.all(NetworkScope.list(net, kind)));
         ChurchData before;
         if (first) {
             List<CodeName> names = new ArrayList<>();
@@ -136,16 +146,16 @@ public final class Scanner {
             c.put("groupId", e.getValue());
             codes.add(c);
         }
-        changed.put("txs", write(dao, Kinds.TXS, saved, txs, false));
-        changed.put("groups", write(dao, Kinds.GROUPS, saved, groups, true));
-        changed.put("merges", write(dao, Kinds.MERGES, saved, merges, true));
-        changed.put("suggestions", write(dao, Kinds.SUGGESTIONS, saved, suggestions, true));
-        changed.put("unread", write(dao, Kinds.UNREAD, saved, unread, false));
-        changed.put("codes", write(dao, Kinds.CODES, saved, codes, false));
+        changed.put("txs", write(dao, net, Kinds.TXS, saved, txs, false));
+        changed.put("groups", write(dao, net, Kinds.GROUPS, saved, groups, true));
+        changed.put("merges", write(dao, net, Kinds.MERGES, saved, merges, true));
+        changed.put("suggestions", write(dao, net, Kinds.SUGGESTIONS, saved, suggestions, true));
+        changed.put("unread", write(dao, net, Kinds.UNREAD, saved, unread, false));
+        changed.put("codes", write(dao, net, Kinds.CODES, saved, codes, false));
 
         // ---- Personal: every row, plus what is already saved, so a reversal finds its person.
         List<PTx> known = new ArrayList<>();
-        if (!first) for (RecordEntity r : dao.all(Kinds.PTXS)) known.add(PTx.fromJson(Model.asMap(Json.parse(r.json))));
+        if (!first) for (RecordEntity r : dao.all(NetworkScope.list(net, Kinds.PTXS))) known.add(PTx.fromJson(Model.asMap(Json.parse(r.json))));
         Set<String> knownIds = new HashSet<>();
         for (PTx t : known) knownIds.add(t.id);
         List<PTx> added = new ArrayList<>();
@@ -153,19 +163,19 @@ public final class Scanner {
         // People merged on screen: a new payment from a merged-away number goes to the person it was merged into.
         if (!first) {
             List<Map<String, Object>> personMerges = new ArrayList<>();
-            for (RecordEntity r : dao.all(Kinds.PERSON_MERGES)) personMerges.add(Model.asMap(Json.parse(r.json)));
+            for (RecordEntity r : dao.all(NetworkScope.list(net, Kinds.PERSON_MERGES))) personMerges.add(Model.asMap(Json.parse(r.json)));
             for (PTx t : added) t.personKey = PersonMerges.resolve(t.personKey, personMerges);
         }
         List<Model.CategoryRule> rules = new ArrayList<>();
-        if (!first) for (RecordEntity r : dao.all(Kinds.RULES)) rules.add(Model.CategoryRule.fromJson(Model.asMap(Json.parse(r.json))));
+        if (!first) for (RecordEntity r : dao.all(NetworkScope.list(net, Kinds.RULES))) rules.add(Model.CategoryRule.fromJson(Model.asMap(Json.parse(r.json))));
         List<Map<String, Object>> pTxs = new ArrayList<>();
         for (PTx t : Categoriser.categoriseAll(added, rules)) pTxs.add(t.toJson());
         // Only payments that were not saved yet, so there is nothing to compare them with.
-        changed.put("pTxs", write(dao, Kinds.PTXS, NOTHING_SAVED, pTxs, false));
+        changed.put("pTxs", write(dao, net, Kinds.PTXS, NOTHING_SAVED, pTxs, false));
         if (first) {
             List<Map<String, Object>> categories = new ArrayList<>();
             for (Object o : Model.list(opts, "defaultCategories")) categories.add(Model.asMap(o));
-            changed.put("categories", write(dao, Kinds.CATEGORIES, NOTHING_SAVED, categories, true));
+            changed.put("categories", write(dao, net, Kinds.CATEGORIES, NOTHING_SAVED, categories, true));
         }
 
         // Count what this use type shows: payments received and cash in for a church, every payment for Personal.
@@ -173,8 +183,8 @@ public final class Scanner {
 
         // ---- What was read, so the next scan only looks at what is new.
         List<RecordEntity> seenRows = new ArrayList<>();
-        long newest = first ? 0 : (long) number(setting(dao, "newestSms"));
-        for (Row r : fresh) seenRows.add(new RecordEntity(Kinds.SEEN, r.sms.id, 0, "true"));
+        long newest = first ? 0 : (long) number(setting(dao, net, "newestSms"));
+        for (Row r : fresh) seenRows.add(new RecordEntity(NetworkScope.list(net, Kinds.SEEN), r.sms.id, 0, "true"));
         for (Row r : rows) newest = Math.max(newest, r.sms.date);
         // How far the phone's clock is from the network's: the smallest gap over the newest stamped messages, so one late delivery does not count.
         // A live scan reads one or a few messages, so the newest stamped ones are kept between scans.
@@ -184,12 +194,12 @@ public final class Scanner {
             dates[i] = rows.get(i).sms.date;
             sents[i] = rows.get(i).sms.sent;
         }
-        long[][] stamps = ClockGap.keep(first ? new long[0][] : ClockGap.fromJson(setting(dao, "clockStamps")), dates, sents);
+        long[][] stamps = ClockGap.keep(first ? new long[0][] : ClockGap.fromJson(setting(dao, net, "clockStamps")), dates, sents);
         Double clockGap = ClockGap.gapMs(stamps);
         dao.upsert(seenRows);
         List<RecordEntity> settings = new ArrayList<>();
-        settings.add(new RecordEntity(Kinds.SETTINGS, "dataSource", 0, Json.write("messages")));
-        settings.add(new RecordEntity(Kinds.SETTINGS, "newestSms", 0, Json.write((double) newest)));
+        settings.add(new RecordEntity(Kinds.SETTINGS, NetworkScope.setting(net, "dataSource"), 0, Json.write("messages")));
+        settings.add(new RecordEntity(Kinds.SETTINGS, NetworkScope.setting(net, "newestSms"), 0, Json.write((double) newest)));
         if (clockGap != null) {
             out.put("clockGapMs", clockGap);
             settings.add(new RecordEntity(Kinds.SETTINGS, "clockGapMs", 0, Json.write(clockGap)));
@@ -201,7 +211,7 @@ public final class Scanner {
     }
 
     /** Saves the items of `next` that are new or differ from what is saved; returns them. */
-    private static List<Object> write(StoreDao dao, String kind, Map<String, List<RecordEntity>> lists, List<Map<String, Object>> next, boolean ordered) {
+    private static List<Object> write(StoreDao dao, String net, String kind, Map<String, List<RecordEntity>> lists, List<Map<String, Object>> next, boolean ordered) {
         Map<String, String> saved = new HashMap<>();
         for (RecordEntity r : lists.getOrDefault(kind, Collections.emptyList())) saved.put(r.id, r.json);
         List<RecordEntity> rows = new ArrayList<>();
@@ -211,7 +221,7 @@ public final class Scanner {
             String id = Model.str(item, "id");
             String json = Json.write(item);
             if (json.equals(saved.get(id))) continue;
-            rows.add(new RecordEntity(kind, id, ordered ? i : 0, json));
+            rows.add(new RecordEntity(NetworkScope.list(net, kind), id, ordered ? i : 0, json));
             changed.add(item);
         }
         if (!rows.isEmpty()) dao.upsert(rows);
@@ -240,8 +250,9 @@ public final class Scanner {
         return out;
     }
 
-    private static Object setting(StoreDao dao, String key) {
-        RecordEntity r = dao.one(Kinds.SETTINGS, key);
+    /** A setting, under the network's name when it is a per-network one (NetworkScope). */
+    private static Object setting(StoreDao dao, String net, String key) {
+        RecordEntity r = dao.one(Kinds.SETTINGS, NetworkScope.setting(net, key));
         return r == null ? null : Json.parse(r.json);
     }
 

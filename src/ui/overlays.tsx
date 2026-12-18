@@ -80,6 +80,8 @@ export function Dialog({
   body,
   confirmLabel,
   onConfirm,
+  confirmVariant = 'destructive',
+  busy,
 }: {
   open: boolean
   onCancel: () => void
@@ -87,13 +89,17 @@ export function Dialog({
   body: ReactNode
   confirmLabel: string
   onConfirm: () => void
+  /** Look of the confirm button. Destructive unless the action is safe. */
+  confirmVariant?: 'destructive' | 'primary'
+  /** The action is running: the buttons show it, Cancel and Back do nothing, the dialog stays up. */
+  busy?: boolean
 }) {
   const s = useStyles()
   const { mounted, t, reduced } = usePresence(open)
   if (!mounted) return null
   const translateY = reduced ? 0 : t.interpolate({ inputRange: [0, 1], outputRange: [8, 0] })
   return (
-    <Modal transparent visible statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={onCancel}>
+    <Modal transparent visible statusBarTranslucent navigationBarTranslucent animationType="none" onRequestClose={busy ? () => {} : onCancel}>
       <View style={s.center}>
         <Animated.View style={[StyleSheet.absoluteFill, s.scrim, { opacity: t }]} />
         <Animated.View accessibilityRole="alert" accessibilityViewIsModal style={[s.dialog, { opacity: t, transform: [{ translateY }] }]}>
@@ -110,10 +116,10 @@ export function Dialog({
             )}
           </View>
           <View style={s.dialogActions}>
-            <Button variant="text" onPress={onCancel}>
+            <Button variant="text" disabled={busy} onPress={onCancel}>
               Cancel
             </Button>
-            <Button variant="destructive" onPress={onConfirm}>
+            <Button variant={confirmVariant} loading={busy} disabled={busy} onPress={onConfirm}>
               {confirmLabel}
             </Button>
           </View>

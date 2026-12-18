@@ -180,6 +180,6 @@ export const SmsNative = {
   },
   /** MoMo messages only: the sender IDs are in MomoSenders.java. */
   readInbox: (sinceMillis = 0) => mod<SmsNative>('AuCourantSms').readInbox(sinceMillis),
-  /** Parses bodies with the Java MTN templates. Nothing is stored. */
+  /** Parses bodies with the chosen network's Java templates. Nothing is stored. */
   parse: (bodies: string[]) => mod<SmsNative>('AuCourantSms').parseMessages(bodies),
 }

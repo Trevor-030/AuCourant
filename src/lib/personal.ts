@@ -356,7 +356,8 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     if (placed.length) setPTxs((ts) => newestFirst(mergeScan(ts, placed, touched)))
   }
 
-  const resetPersonal = () => {
+  /** The sample lists only, for a network never read: shared choices (export, dismissed suggestions) stay. */
+  const sampleLists = () => {
     const s = seed()
     setPTxs(s.txs)
     setRules(s.rules)
@@ -364,6 +365,10 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     setNicknames({})
     setPersonMerges([])
     setBudgets([])
+  }
+
+  const resetPersonal = () => {
+    sampleLists()
     setRefDismissed([])
     setPeriodId('month')
     setPFilters(CLEAR_PFILTERS)
@@ -413,5 +418,6 @@ export function usePersonalState({ notify, empty, today }: { notify: Notify; emp
     hydratePersonal,
     applyPersonalScan,
     resetPersonal,
+    sampleLists,
   }
 }

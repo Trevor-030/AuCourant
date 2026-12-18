@@ -7,9 +7,11 @@ import com.aucourant.insights.Notice;
 import com.aucourant.insights.Notices;
 import com.aucourant.sorting.Json;
 import com.aucourant.sorting.Model;
+import com.aucourant.sorting.NetworkScope;
 import com.aucourant.store.AuCourantDatabase;
 import com.aucourant.store.Kinds;
 import com.aucourant.store.RecordEntity;
+import com.aucourant.store.Scanner;
 import com.aucourant.store.StoreDao;
 
 import java.util.ArrayList;
@@ -62,22 +64,24 @@ final class InsightsRunner {
     }
 
     private static List<Notice> decide(StoreDao dao, boolean weekly, String useTypeFallback) {
+        // Lists and the data source belong to the chosen network; the other settings are shared.
+        String net = Scanner.network(dao);
         Object useType = setting(dao, "useType");
         if (!(useType instanceof String)) useType = useTypeFallback;
-        if (!"personal".equals(useType) || !"messages".equals(setting(dao, "dataSource"))) return Collections.emptyList();
+        if (!"personal".equals(useType) || !"messages".equals(setting(dao, NetworkScope.setting(net, "dataSource")))) return Collections.emptyList();
 
         Notices.Input in = new Notices.Input();
         in.txs = new ArrayList<>();
-        for (RecordEntity r : dao.all(Kinds.PTXS)) in.txs.add(Model.PTx.fromJson(Model.asMap(Json.parse(r.json))));
+        for (RecordEntity r : dao.all(NetworkScope.list(net, Kinds.PTXS))) in.txs.add(Model.PTx.fromJson(Model.asMap(Json.parse(r.json))));
         in.categories = new ArrayList<>();
-        for (RecordEntity r : dao.all(Kinds.CATEGORIES)) in.categories.add(Model.Category.fromJson(Model.asMap(Json.parse(r.json))));
+        for (RecordEntity r : dao.all(NetworkScope.list(net, Kinds.CATEGORIES))) in.categories.add(Model.Category.fromJson(Model.asMap(Json.parse(r.json))));
         in.budgets = new ArrayList<>();
-        for (RecordEntity r : dao.all(Kinds.BUDGET)) {
+        for (RecordEntity r : dao.all(NetworkScope.list(net, Kinds.BUDGET))) {
             Budgets.Budget b = Budgets.Budget.fromJson(Model.asMap(Json.parse(r.json)));
             if (b.amount > 0) in.budgets.add(b);
         }
         in.sent = new HashSet<>();
-        for (RecordEntity r : dao.all(Kinds.NOTICES)) in.sent.add(r.id);
+        for (RecordEntity r : dao.all(NetworkScope.list(net, Kinds.NOTICES))) in.sent.add(r.id);
 
         Calendar now = Calendar.getInstance();
         in.today = String.format(Locale.ROOT, "%04d-%02d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH));
@@ -103,11 +107,11 @@ final class InsightsRunner {
                 remove.add("waiting");
                 continue;
             }
-            keys.add(new RecordEntity(Kinds.NOTICES, n.key, 0, "true"));
+            keys.add(new RecordEntity(NetworkScope.list(net, Kinds.NOTICES), n.key, 0, "true"));
             post.add(n);
         }
         if (!keys.isEmpty()) dao.upsert(keys);
-        if (!remove.isEmpty()) dao.delete(Kinds.NOTICES, remove);
+        if (!remove.isEmpty()) dao.delete(NetworkScope.list(net, Kinds.NOTICES), remove);
         return post;
     }
 

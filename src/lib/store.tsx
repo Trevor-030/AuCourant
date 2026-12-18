@@ -40,7 +40,7 @@ export type LockType = 'pin4' | 'pin6' | 'password'
 /** The lock as the screens see it. The PIN or password and the recovery code stay in Java, hashed. */
 export type Lock = { type: LockType; fingerprint: boolean }
 export type UseType = 'church' | 'organisation' | 'personal'
-export type OnbStep = 'welcome' | 'use-type' | 'ref-numbers' | 'permission' | 'denied' | 'scanning' | 'complete' | 'lock-setup' | 'recovery' | 'fingerprint'
+export type OnbStep = 'welcome' | 'use-type' | 'network' | 'ref-numbers' | 'permission' | 'denied' | 'scanning' | 'complete' | 'lock-setup' | 'recovery' | 'fingerprint'
 export type Phase =
   | { kind: 'onboarding'; step: OnbStep }
   | { kind: 'locked'; step: 'lock' | 'reset' | 'new-lock' | 'new-recovery'; code?: string }
@@ -919,6 +919,17 @@ function useAppState() {
    * the save fails or Java cannot switch; the caller tells the person. Without the native store
    * (Expo Go, developer flows) only the choice changes.
    */
+  /**
+   * Setup only: picks the network before anything is saved or scanned. Saves the choice in Java and
+   * sets it here; nothing is flushed, switched or rescanned (switchNetwork does that for later changes).
+   * Throws when Java cannot save the choice.
+   */
+  const chooseNetwork = async (n: Network): Promise<void> => {
+    if (n === network) return
+    if (StoreNative.available() && !sampleMode) await StoreNative.setNetwork(n)
+    setNetworkState(n)
+  }
+
   const switchNetwork = async (n: Network): Promise<void> => {
     if (n === network || switching.current) return
     if (!StoreNative.available() || sampleMode) {
@@ -1088,6 +1099,7 @@ function useAppState() {
     dataSource,
     network,
     switchNetwork,
+    chooseNetwork,
     clockGapMs,
     ready,
     sampleMode,

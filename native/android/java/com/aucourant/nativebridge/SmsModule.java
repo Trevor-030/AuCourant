@@ -23,6 +23,8 @@ import com.aucourant.parser.MomoSenders;
 import com.aucourant.parser.ParsedSms;
 import com.aucourant.parser.ParserRegistry;
 import com.aucourant.sorting.Model;
+import com.aucourant.store.AuCourantDatabase;
+import com.aucourant.store.Scanner;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -70,7 +72,9 @@ public class SmsModule extends ReactContextBaseJavaModule {
         new Thread(() -> {
             try {
                 WritableArray out = Arguments.createArray();
-                for (Model.Sms sms : readInbox(getReactApplicationContext(), (long) sinceMillis)) {
+                Context context = getReactApplicationContext();
+                String network = Scanner.network(AuCourantDatabase.get(context).dao());
+                for (Model.Sms sms : readInbox(context, (long) sinceMillis, network)) {
                     WritableMap m = Arguments.createMap();
                     m.putString("id", sms.id);
                     m.putString("address", sms.address);
@@ -89,9 +93,10 @@ public class SmsModule extends ReactContextBaseJavaModule {
     /**
      * The inbox read shared with StoreModule's scan and SmsReceiver. Call off the main thread.
      *
-     * @return MoMo messages (MomoSenders) at or after `sinceMillis`, newest first
+     * @param network MomoSenders.MTN or MomoSenders.TELECEL: only that network's senders are read
+     * @return that network's messages (MomoSenders) at or after `sinceMillis`, newest first
      */
-    static List<Model.Sms> readInbox(Context context, long sinceMillis) {
+    static List<Model.Sms> readInbox(Context context, long sinceMillis, String network) {
         Uri inbox = Telephony.Sms.Inbox.CONTENT_URI;
         String[] cols = {Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.DATE_SENT};
         String where = Telephony.Sms.DATE + " >= ?";
@@ -101,7 +106,7 @@ public class SmsModule extends ReactContextBaseJavaModule {
             if (c != null) {
                 while (c.moveToNext()) {
                     String address = c.getString(1);
-                    if (!MomoSenders.matches(address)) continue;
+                    if (!MomoSenders.matches(network, address)) continue;
                     Model.Sms sms = new Model.Sms();
                     sms.id = c.getString(0);
                     sms.address = address;
@@ -152,18 +157,19 @@ public class SmsModule extends ReactContextBaseJavaModule {
     }
 
     /**
-     * Parses message bodies with the MTN templates. Nothing is stored.
+     * Parses message bodies with the chosen network's templates. Nothing is stored.
      *
      * @return one map per body: type, direction, status, amount, fee, tax, balance,
      *         counterpartyName, counterpartyNumber, merchant, rawReference, reference,
      *         referenceKind, txId, raw. Missing values are null.
      */
     @ReactMethod
-    // Developer tool only: it gets bodies without senders, so it reads with the MTN templates.
+    // Developer tool only: it gets bodies without senders, so it reads with the chosen network's templates.
     public void parseMessages(ReadableArray bodies, Promise promise) {
+        String network = Scanner.network(AuCourantDatabase.get(getReactApplicationContext()).dao());
         WritableArray out = Arguments.createArray();
         for (int i = 0; i < bodies.size(); i++) {
-            out.pushMap(toMap(ParserRegistry.mtn().parse(bodies.getString(i))));
+            out.pushMap(toMap(ParserRegistry.forNetwork(network).parse(bodies.getString(i))));
         }
         promise.resolve(out);
     }

@@ -229,8 +229,8 @@ function DeveloperSection() {
 type ParseResult = { total: number; byType: [ParsedType, number][]; partial: number; samples: string[] }
 
 /**
- * Spike 1 helper (architecture-personal.md): reads the real inbox, runs the Java MTN
- * templates and counts message types. Nothing is stored. Unread samples help write new templates.
+ * Spike 1 helper (architecture-personal.md): reads the real inbox, runs the chosen network's
+ * Java templates and counts message types. Nothing is stored. Unread samples help write new templates.
  */
 function ParseInbox() {
   const [state, setState] = useState<{ status: 'idle' | 'working' | 'done' | 'error'; result?: ParseResult; error?: string }>({ status: 'idle' })

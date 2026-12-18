@@ -223,16 +223,24 @@ public final class ParserCheck {
     // ---- Sender IDs (inbox scan and live receiver) ----------------------------------
 
     private static void senders() {
-        eq("sender MobileMoney", true, MomoSenders.matches("MobileMoney"));
-        eq("sender any case", true, MomoSenders.matches("MOBILEMONEY"));
-        eq("sender with a space", true, MomoSenders.matches("MTN MoMo"));
-        eq("sender inside a longer address", true, MomoSenders.matches("VM-MobileMoney"));
-        eq("sender other", false, MomoSenders.matches("MTN"));
-        eq("sender phone number", false, MomoSenders.matches("+233241234567"));
-        eq("sender missing", false, MomoSenders.matches(null));
-        eq("sender MoMo", true, MomoSenders.matches("MoMo"));
-        eq("sender MTNMOMO", true, MomoSenders.matches("MTNMOMO"));
-        eq("sender Telecel Cash not read", false, MomoSenders.matches("T-CASH"));
+        eq("mtn reads MobileMoney", true, MomoSenders.matches("mtn", "MobileMoney"));
+        eq("mtn any case", true, MomoSenders.matches("mtn", "MOBILEMONEY"));
+        eq("mtn with a space", true, MomoSenders.matches("mtn", "MTN MoMo"));
+        eq("mtn inside a longer address", true, MomoSenders.matches("mtn", "VM-MobileMoney"));
+        eq("mtn other", false, MomoSenders.matches("mtn", "MTN"));
+        eq("mtn phone number", false, MomoSenders.matches("mtn", "+233241234567"));
+        eq("mtn missing", false, MomoSenders.matches("mtn", null));
+        eq("mtn reads MoMo", true, MomoSenders.matches("mtn", "MoMo"));
+        eq("mtn reads MTNMOMO", true, MomoSenders.matches("mtn", "MTNMOMO"));
+        eq("mtn ignores T-CASH", false, MomoSenders.matches("mtn", "T-CASH"));
+        eq("telecel reads T-CASH", true, MomoSenders.matches("telecel", "T-CASH"));
+        eq("telecel any case", true, MomoSenders.matches("telecel", "t-cash"));
+        eq("telecel ignores MobileMoney", false, MomoSenders.matches("telecel", "MobileMoney"));
+        eq("telecel missing", false, MomoSenders.matches("telecel", null));
+        eq("missing network is mtn", "mtn", MomoSenders.network(null));
+        eq("odd network is mtn", "mtn", MomoSenders.network("airtel"));
+        eq("telecel network", "telecel", MomoSenders.network("telecel"));
+        eq("Telecel with a capital is mtn", "mtn", MomoSenders.network("Telecel"));
         eq("Telecel Cash was read before", true, MomoSenders.formerlyRead("T-CASH"));
         eq("MTN was never dropped", false, MomoSenders.formerlyRead("MobileMoney"));
         eq("other sender was never read", false, MomoSenders.formerlyRead("MTN"));
@@ -270,18 +278,62 @@ public final class ParserCheck {
         eq("hidden push raw reference kept", "Your request ", h.rawReference);
     }
 
-    // ---- Telecel Cash (not read since 2026-12-17) ------------------------------------
+    // ---- Telecel Cash ------------------------------------------------------------
 
     private static void telecel() {
-        // Real wording (2026-12-17): the Telecel end of money sent from this MTN wallet. Name, number and IDs made up.
+        // Money from an MTN wallet (real wording 2026-12-17; name, number and IDs made up).
         String nl = String.valueOf((char) 10);
         String body = "0000012345678901 Confirmed. You have received GHS1.00 from MTN MOBILE MONEY with transaction reference: "
                 + "Transfer From: 233545550172-ESI ADDO  on 2026-12-17 at 01:12:08. Your Telecel Cash balance is GHS14.05." + nl
                 + "Ref: Ref." + nl
                 + "Stay alert. Never share your PIN or OTP with anyone or click unknown links. Protect your personal information.";
-        eq("Telecel received is not money in", TxType.UNREAD, ParserRegistry.mtn().parse(body).type);
+        ParsedSms p = ParserRegistry.telecel().parse(body);
+        eq("telecel mtn-origin type", TxType.RECEIVED, p.type);
+        eq("telecel mtn-origin amount", 1.0, p.amount);
+        eq("telecel mtn-origin number", "233545550172", p.counterpartyNumber);
+        eq("telecel mtn-origin name", "ESI ADDO", p.counterpartyName);
+        eq("still unread by mtn", TxType.UNREAD, ParserRegistry.mtn().parse(body).type);
         ParsedSms mtn = ParserRegistry.mtn().parse("Payment received for GHS 150.00 from KOFI BOATENG 0545550172. Current Balance: GHS 3,240.50.");
         eq("MTN still reads MTN", TxType.RECEIVED, mtn.type);
+
+        // Telecel to Telecel received (anonymised).
+        String rec = "0000012345678901 Confirmed. You have received GHS20.00 from 0205550456 - AMA OWUSU on 2026-12-17 at 09:15:00. "
+                + "Your Telecel Cash balance is GHS31.20. Reference: 1." + nl
+                + "Stay alert. Never share your PIN or OTP with anyone or click unknown links. Protect your personal information";
+        ParsedSms r = ParserRegistry.telecel().parse(rec);
+        eq("telecel received type", TxType.RECEIVED, r.type);
+        eq("telecel received amount", 20.0, r.amount);
+        eq("telecel received txId", "0000012345678901", r.txId);
+        eq("telecel received balance", 31.20, r.balance);
+        eq("telecel received number", "0205550456", r.counterpartyNumber);
+        eq("telecel received name", "AMA OWUSU", r.counterpartyName);
+        eq("telecel received reference", "1", r.rawReference);
+
+        eq("telecel cash out wording is not read", TxType.UNREAD, ParserRegistry.telecel().parse(
+                "0000012345678901 Confirmed. You have withdrawn GHS50.00 from agent 0205550789 - KOFI AGENT on 2026-12-17 at 09:15:00. Your Telecel Cash balance is GHS10.00.").type);
+        eq("forNetwork telecel", ParserRegistry.telecel(), ParserRegistry.forNetwork("telecel"));
+        eq("forNetwork default", ParserRegistry.mtn(), ParserRegistry.forNetwork(null));
+    }
+
+    private static void telecelSent() {
+        String nl = String.valueOf((char) 10);
+        String body = "0000012345678901 Confirmed. GHS20.00 sent to 233205550123 - KWAME MENSAH on 2026-12-17 at 09:15:00. "
+                + "Your Telecel Cash balance is GHS12.40. You were charged GHS0.00. Your E-levy charge is GHS0.00. Do more with Telecel Cash! Reference: 1." + nl
+                + "Sending money from Telecel Cash to Telecel Cash remains FREE on the Telecel Play App. Download the App https://telecel.me/TelecelPlayApp and continue to enjoy the convenience." + nl
+                + "Sendi k3k3!";
+        ParsedSms s = ParserRegistry.telecel().parse(body);
+        eq("telecel sent type", TxType.SENT, s.type);
+        eq("telecel sent amount", 20.0, s.amount);
+        eq("telecel sent txId", "0000012345678901", s.txId);
+        eq("telecel sent balance", 12.40, s.balance);
+        eq("telecel sent fee", 0.0, s.fee);
+        eq("telecel sent tax", 0.0, s.tax);
+        eq("telecel sent number", "233205550123", s.counterpartyNumber);
+        eq("telecel sent name", "KWAME MENSAH", s.counterpartyName);
+        eq("telecel sent reference stops at promo", "1", s.rawReference);
+        eq("telecel sent unread by mtn", TxType.UNREAD, ParserRegistry.mtn().parse(body).type);
+        ParsedSms noRef = ParserRegistry.telecel().parse("0000012345678901 Confirmed. GHS5.00 sent to 233205550123 - KWAME MENSAH on 2026-12-17 at 09:15:00. Your Telecel Cash balance is GHS7.40. You were charged GHS0.00. Your E-levy charge is GHS0.00.");
+        eq("telecel sent without reference", null, noRef.rawReference);
     }
 
     // ---- Assertions --------------------------------------------------------------

@@ -22,6 +22,7 @@ public final class SortCheck {
         model();
         merges();
         paymentDate();
+        senderCleanup();
         speed();
         sameAsPlainDistance();
         System.out.println(passed + " passed, " + failed + " failed");
@@ -218,6 +219,18 @@ public final class SortCheck {
     @SuppressWarnings("unchecked")
     private static Map<String, Object> map(String json) {
         return (Map<String, Object>) Json.parse(json);
+    }
+
+    private static void senderCleanup() {
+        String telecel = "0000012345678901 Confirmed. You have received GHS1.00 from MTN MOBILE MONEY with transaction reference: Transfer From: 233545550172-ESI ADDO  on 2026-12-17 at 01:12:08.";
+        String mtn = "Your payment of GHS 1.00 to TELECEL PUSH has been completed at 2026-12-17 01:13:11.";
+        java.util.Map<String, String> saved = new java.util.LinkedHashMap<>();
+        saved.put("t:0000012345678901", Json.write(java.util.Collections.singletonMap("raw", telecel)));
+        saved.put("t:96200000001", Json.write(java.util.Collections.singletonMap("raw", mtn)));
+        saved.put("x", "{\"id\":\"x\"}");
+        java.util.Set<String> bodies = new java.util.HashSet<>(java.util.Collections.singletonList(telecel));
+        eq("cleanup drops Telecel only", java.util.Collections.singletonList("t:0000012345678901"), SenderCleanup.idsToDrop(saved, bodies));
+        eq("cleanup with no Telecel messages", java.util.Collections.emptyList(), SenderCleanup.idsToDrop(saved, new java.util.HashSet<>()));
     }
 
     private static void eq(String name, Object want, Object got) {

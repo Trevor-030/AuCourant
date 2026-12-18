@@ -89,7 +89,7 @@ Navigation is four tabs: **Home, Transactions, Categories, Export.** Settings is
 - **Privacy:** personal money is more private than a church's. Same rules: no network, no cloud, backups off, lock optional but suggested at setup, recovery code as before. Same lock as church: the user chooses a 4-digit PIN, 6-digit PIN or password, with optional fingerprint and a recovery code. Users set the lock up themselves, and setup can be done later. No database encryption in version 1 (founder decision, same as church).
 - **No balance on Home.** Home shows totals only. The balance written in each SMS is still stored and appears only under *More details* on a payment, as the balance after that payment. The app never calculates a balance itself.
 - **No fee warnings or line charts in version 1.** Budgets, the weekly report and notifications were added in December 2026: see "Budgets, weekly report and notifications" below.
-- **Other networks:** many personal users are on Telecel or AirtelTigo. Only MTN MoMo is read (senders `MobileMoney` and `MoMo`). Telecel Cash was read until 2026-12-17 and dropped: money sent from MTN to Telecel showed as money in, because the Telecel message is the other end of the same payment. AirtelTigo is not read.
+- **Other networks:** many personal users are on Telecel or AirtelTigo. The person chooses MTN (senders `MobileMoney` and `MoMo`) or Telecel Cash (sender `T-CASH`), and only that network is read, so someone with both must switch to see the other's messages. Each network keeps its own saved data (`sorting/NetworkScope.java`). Telecel reads sent and received only. Telecel was read together with MTN until 2026-12-17 and dropped then: money sent from MTN to Telecel showed as money in, because the Telecel message is the other end of the same payment; keeping one network at a time avoids that. AirtelTigo is not read. Phone checks: `docs/architecture.md`, Missing pieces.
 - **Parser is the one-way door again.** Directions and categories all depend on reading each type correctly. Wrong type means wrong direction and wrong totals, so the raw SMS stays next to every parsed field.
 
 ## Missing pieces
@@ -153,7 +153,7 @@ The Personal views start on sample data and switch to the phone's real payments 
 
 | Piece | Where |
 |---|---|
-| MTN parser registry, one class per type, reference cleaner | `native/android/java/com/aucourant/parser/` (plain Java, no Android imports) |
+| Parser registries (MTN, Telecel), one class per type, reference cleaner | `native/android/java/com/aucourant/parser/` (plain Java, no Android imports) |
 | Parser checks (plain JDK, no JUnit) | `native/android/test/.../ParserCheck.java`, run with `npm run test:parser` |
 | Bridge | `SmsModule.parseMessages(bodies)` and `SmsNative.parse()` in `src/native/index.ts` |
 | Parsed messages into payments (`toPersonalTxs`), checked by `npm run test:inbox` | `src/lib/inbox.ts` |

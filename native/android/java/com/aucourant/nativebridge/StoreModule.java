@@ -9,6 +9,7 @@ import com.aucourant.lock.TryLimit;
 import com.aucourant.parser.ParserRegistry;
 import com.aucourant.sorting.Json;
 import com.aucourant.sorting.Model;
+import com.aucourant.sorting.SenderCleanup;
 import com.aucourant.store.AuCourantDatabase;
 import com.aucourant.store.Kinds;
 import com.aucourant.store.LockEntity;
@@ -24,9 +25,11 @@ import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.modules.core.DeviceEventManagerModule;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -106,6 +109,7 @@ public class StoreModule extends ReactContextBaseJavaModule {
         work(promise, "E_LOAD", "Couldn't load your data.", () -> {
             // From here on these screens hold the data, so the receiver leaves scanning to them.
             live = this;
+            dropFormerSenders();
             StringBuilder lists = new StringBuilder("{");
             StringBuilder settings = new StringBuilder("{");
             String kind = null;
@@ -144,6 +148,38 @@ public class StoreModule extends ReactContextBaseJavaModule {
             });
             return result;
         });
+    }
+
+    /** Set once the payments read from Telecel Cash (read until 2026-12-17) are removed. */
+    private static final String FORMER_SENDERS_DROPPED = "formerSendersDropped";
+    private static final String[] RAW_LISTS = {Kinds.PTXS, Kinds.TXS, Kinds.UNREAD};
+
+    /**
+     * Earlier builds read Telecel Cash too, so money sent from MTN to Telecel also showed as money in.
+     * Removes what was saved from those messages, once. Needs message access to know which they are,
+     * so without it this waits for a later load.
+     */
+    private void dropFormerSenders() {
+        StoreDao dao = dao();
+        if (dao.one(Kinds.SETTINGS, FORMER_SENDERS_DROPPED) != null) return;
+        RecordEntity source = dao.one(Kinds.SETTINGS, "dataSource");
+        boolean scanned = source != null && "messages".equals(Json.parse(source.json));
+        if (scanned) {
+            Context context = getReactApplicationContext();
+            if (!SmsModule.granted(context)) return;
+            Set<String> bodies = SmsModule.formerSenderBodies(context);
+            AuCourantDatabase.get(context).runInTransaction(() -> {
+                for (String kind : RAW_LISTS) {
+                    Map<String, String> saved = new HashMap<>();
+                    for (RecordEntity r : dao.all(kind)) saved.put(r.id, r.json);
+                    List<String> drop = SenderCleanup.idsToDrop(saved, bodies);
+                    if (!drop.isEmpty()) dao.delete(kind, drop);
+                }
+            });
+        }
+        List<RecordEntity> done = new ArrayList<>();
+        done.add(new RecordEntity(Kinds.SETTINGS, FORMER_SENDERS_DROPPED, 0, Json.write(true)));
+        dao.upsert(done);
     }
 
     /** Runs a job on the storage worker, so it never overlaps a save or scan. */
@@ -222,7 +258,7 @@ public class StoreModule extends ReactContextBaseJavaModule {
             List<Model.Row> rows = new ArrayList<>();
             progress(0, inbox.size());
             for (Model.Sms sms : inbox) {
-                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.forSender(sms.address).parse(sms.body))));
+                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.mtn().parse(sms.body))));
                 if (rows.size() % PROGRESS_EVERY == 0) progress(rows.size(), inbox.size());
             }
             progress(rows.size(), inbox.size());
@@ -262,7 +298,7 @@ public class StoreModule extends ReactContextBaseJavaModule {
             if (resume == null) return null;
             List<Model.Row> rows = new ArrayList<>();
             for (Model.Sms sms : SmsModule.readInbox(context, Math.max(0, resume.newestSms - OVERLAP_MS))) {
-                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.forSender(sms.address).parse(sms.body))));
+                rows.add(new Model.Row(sms, SmsModule.parsedOf(ParserRegistry.mtn().parse(sms.body))));
             }
             Map<String, Object> result = Scanner.scan(db, rows, resume.opts);
             Object useType = resume.opts.get("useType");
